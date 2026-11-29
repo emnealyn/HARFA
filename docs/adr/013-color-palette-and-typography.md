@@ -8,7 +8,7 @@
 
 Przed HARFA-36 motyw aplikacji definiował tylko kilka ról Material 3 (`primary`, `secondary`, `background`, `surface` i ich kolory treści). Pozostałe role, m.in. `surfaceContainer*`, `surfaceVariant`, `errorContainer` i `primaryContainer`, przyjmowały domyślne, fioletowe wartości Material 3. Było to widać w rozwijanych menu, oknach dialogowych i komunikatach ostrzegawczych. Poza motywem istniały też kolory zaszyte w komponentach (`Color.Green` w `TopBar`, literały w `DifficultyBadge` i `BluetoothScreen`, `outlineVariant` wpisany w `Theme.kt`) oraz półprzezroczysty `DarkLibraryHeader`. W trybie ciemnym `DarkPrimary` (`#851F1F`) miał na tle kontrast ok. 1,9:1.
 
-Celem było przygotowanie spójnej, stonowanej palety w stylu vintage z luksusową czerwienią, która jest jedynym źródłem kolorów w aplikacji, działa w obu motywach i pasuje do charakteru instrumentu.
+Celem było przygotowanie spójnej, stonowanej palety w stylu vintage z przewodnim kolorem czerwonym, która jest jedynym źródłem kolorów w aplikacji, działa w obu motywach i pasuje do charakteru instrumentu.
 
 ## Rozważane alternatywy
 
