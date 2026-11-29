@@ -76,6 +76,16 @@
     <string name="nav_home">Główna</string>
     <string name="nav_song">Utwór</string>
     <string name="nav_settings">Ustawienia</string>
+    <string name="progress_empty_title">Zacznij swoją pierwszą lekcję</string>
+    <string name="progress_empty_message">Ukończ lekcję, aby zobaczyć tutaj swoje postępy.</string>
+    <string name="progress_completed_lessons">Ukończone lekcje</string>
+    <string name="progress_unique_songs">Unikalne utwory</string>
+    <string name="progress_hits">Poprawne kroki</string>
+    <string name="progress_misses">Pomyłki</string>
+    <string name="progress_accuracy">Dokładność</string>
+    <string name="progress_active_time">Aktywny czas nauki</string>
+    <string name="progress_completed_songs_by_difficulty">Ukończone utwory według poziomu trudności</string>
+    <string name="progress_accuracy_value">%1$d%%</string>
     <string name="title_song_details">Utwór</string>
     <string name="no_song_selected_title">Nie wybrano utworu</string>
     <string name="no_song_selected_message">Wybierz utwór na ekranie głównym, aby otworzyć jego szczegóły.</string>
