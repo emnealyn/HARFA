@@ -9,10 +9,12 @@ import com.example.harpapp.data.local.AppDatabase
 import com.example.harpapp.data.media.AndroidAssetAudioPlayer
 import com.example.harpapp.data.preferences.DataStoreSettingsRepository
 import com.example.harpapp.data.preferences.dataStore
+import com.example.harpapp.data.repository.LearningStatisticsRepositoryImpl
 import com.example.harpapp.data.repository.SongRepositoryImpl
 import com.example.harpapp.data.repository.TuningRepositoryImpl
 import com.example.harpapp.domain.repository.AudioPlayer
 import com.example.harpapp.domain.repository.InstrumentRepository
+import com.example.harpapp.domain.repository.LearningStatisticsRepository
 import com.example.harpapp.domain.repository.SettingsRepository
 import com.example.harpapp.domain.repository.SongRepository
 import com.example.harpapp.domain.repository.TuningRepository
@@ -26,6 +28,7 @@ import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.InstrumentLessonController
 import com.example.harpapp.domain.usecase.ObserveSongsUseCase
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
+import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
 import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
 import com.example.harpapp.domain.usecase.SetFavoriteUseCase
 import com.example.harpapp.presentation.dev.DevTools
@@ -71,6 +74,9 @@ class AppContainer(
     private val getSongProgressUseCase = GetSongProgressUseCase(songRepository)
     private val deleteSongProgressUseCase = DeleteSongProgressUseCase(songRepository)
     private val saveSongProgressUseCase = SaveSongProgressUseCase(songRepository)
+    private val learningStatisticsRepository: LearningStatisticsRepository =
+        LearningStatisticsRepositoryImpl(database.lessonAttemptDao())
+    private val saveLessonAttemptUseCase = SaveLessonAttemptUseCase(learningStatisticsRepository)
     private val filterSongsUseCase = FilterSongsUseCase()
     private val prepareLessonUseCase = PrepareLessonUseCase()
     private val getSongTuningUseCase = GetSongTuningUseCase(tuningRepository)
@@ -120,7 +126,8 @@ class AppContainer(
             instrumentState = instrumentRepository.instrumentState,
             configurationKnown = instrumentRepository.configurationKnown,
             getSongTuningUseCase = getSongTuningUseCase,
-            analyzeTuningUseCase = analyzeTuningUseCase
+            analyzeTuningUseCase = analyzeTuningUseCase,
+            saveLessonAttemptUseCase = saveLessonAttemptUseCase
         )
         bluetoothViewModelFactory = BluetoothViewModelFactory(instrumentRepository)
         harpViewModelFactory = HarpViewModelFactory(

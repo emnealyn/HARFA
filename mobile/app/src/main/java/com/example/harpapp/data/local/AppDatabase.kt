@@ -8,13 +8,18 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [FavoriteSongEntity::class, SongProgressEntity::class],
-    version = 17,
+    entities = [
+        FavoriteSongEntity::class,
+        SongProgressEntity::class,
+        LessonAttemptEntity::class
+    ],
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun favoriteDao(): FavoriteDao
     abstract fun progressDao(): ProgressDao
+    abstract fun lessonAttemptDao(): LessonAttemptDao
 
     companion object {
         @Volatile
@@ -30,7 +35,8 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_14_17,
                         MIGRATION_15_17,
-                        MIGRATION_16_17
+                        MIGRATION_16_17,
+                        MIGRATION_17_18
                     )
                     .build()
                     .also { INSTANCE = it }
@@ -79,6 +85,12 @@ abstract class AppDatabase : RoomDatabase() {
                 )
             }
         }
+
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                createLessonAttemptsTable(db)
+            }
+        }
     }
 }
 
@@ -120,5 +132,38 @@ private fun insertFavorite(db: SupportSQLiteDatabase, songId: String) {
     db.execSQL(
         "INSERT OR IGNORE INTO favorite_songs(songId, addedAt) VALUES (?, ?)",
         arrayOf<Any>(songId, System.currentTimeMillis())
+    )
+}
+
+private fun createLessonAttemptsTable(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS lesson_attempts (
+            id TEXT NOT NULL,
+            songId TEXT NOT NULL,
+            difficulty TEXT NOT NULL,
+            totalSteps INTEGER NOT NULL,
+            hits INTEGER NOT NULL,
+            misses INTEGER NOT NULL,
+            activeDurationMs INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            startedAt INTEGER NOT NULL,
+            updatedAt INTEGER NOT NULL,
+            completedAt INTEGER,
+            PRIMARY KEY(id)
+        )
+        """.trimIndent()
+    )
+    db.execSQL(
+        """
+        CREATE INDEX IF NOT EXISTS index_lesson_attempts_songId
+        ON lesson_attempts(songId)
+        """.trimIndent()
+    )
+    db.execSQL(
+        """
+        CREATE INDEX IF NOT EXISTS index_lesson_attempts_status
+        ON lesson_attempts(status)
+        """.trimIndent()
     )
 }
