@@ -37,6 +37,7 @@ import com.example.harpapp.presentation.dev.DevTools
 import com.example.harpapp.presentation.viewmodel.BluetoothViewModelFactory
 import com.example.harpapp.presentation.viewmodel.HarpViewModelFactory
 import com.example.harpapp.presentation.viewmodel.HomeViewModelFactory
+import com.example.harpapp.presentation.viewmodel.LearningStatisticsViewModelFactory
 import com.example.harpapp.presentation.viewmodel.SettingsViewModelFactory
 import com.example.harpapp.presentation.viewmodel.SongViewModelFactory
 
@@ -93,6 +94,9 @@ class AppContainer(
         observeSongsUseCase = observeSongsUseCase,
         filterSongsUseCase = filterSongsUseCase,
         setFavoriteUseCase = setFavoriteUseCase
+    )
+    val learningStatisticsViewModelFactory = LearningStatisticsViewModelFactory(
+        observeGlobalLearningStatisticsUseCase = observeGlobalLearningStatisticsUseCase
     )
 
     val settingsViewModelFactory = SettingsViewModelFactory(settingsRepository)
