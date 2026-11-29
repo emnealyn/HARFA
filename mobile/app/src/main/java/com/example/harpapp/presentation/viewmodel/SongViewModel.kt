@@ -193,6 +193,19 @@ class SongViewModel(
             launch(start = CoroutineStart.UNDISPATCHED) {
                 audioPlayer.playbackState.collect { state ->
                     _audioPlaybackState.value = state
+                    val attempt = when (state) {
+                        is AudioPlaybackState.Preparing,
+                        is AudioPlaybackState.Playing ->
+                            lessonAttemptTracker.pauseTiming()
+                        AudioPlaybackState.Idle,
+                        is AudioPlaybackState.Paused,
+                        is AudioPlaybackState.Error ->
+                            lessonAttemptTracker.resumeTiming(
+                                shouldRun = _progress.value?.status == LessonStatus.IN_PROGRESS &&
+                                    lastConnectionState == ConnectionState.CONNECTED
+                            )
+                    }
+                    attempt?.let(::persistLessonAttempt)
                 }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
@@ -222,22 +235,15 @@ class SongViewModel(
                     lastConnectionState = state
                     _isConnected.value = state == ConnectionState.CONNECTED
                     val current = _progress.value ?: return@collect
-                    val newProgress = when (state) {
-                        ConnectionState.CONNECTED ->
-                            if (_pausedByUser.value) current
-                            else {
-                                stopReferenceTrack()
-                                current.resume().also { lessonController.resume(it) }
-                            }
-                        ConnectionState.SCANNING,
-                        ConnectionState.CONNECTING,
-                        ConnectionState.DISCOVERING_SERVICES,
-                        ConnectionState.HANDSHAKING -> current
-                        ConnectionState.BLUETOOTH_DISABLED,
-                        ConnectionState.PERMISSION_REQUIRED,
-                        ConnectionState.DISCONNECTING,
-                        ConnectionState.DISCONNECTED,
-                        is ConnectionState.ERROR -> current.pause()
+                    val newProgress = if (state == ConnectionState.CONNECTED) {
+                        if (_pausedByUser.value) {
+                            current
+                        } else {
+                            stopReferenceTrack()
+                            current.resume().also { lessonController.resume(it) }
+                        }
+                    } else {
+                        current.pause()
                     }
                     if (newProgress != current) {
                         updateProgress(newProgress)

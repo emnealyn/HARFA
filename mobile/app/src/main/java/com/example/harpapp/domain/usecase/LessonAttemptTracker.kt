@@ -32,6 +32,7 @@ class LessonAttemptTracker(
     )
 
     private var activeAttempt: ActiveAttempt? = null
+    private var timingPaused = false
 
     fun hasActiveAttemptFor(songId: String): Boolean {
         return activeAttempt?.attempt?.songId == songId
@@ -63,8 +64,34 @@ class LessonAttemptTracker(
             updatedAt = now,
             completedAt = now.takeIf { progress.isCompleted }
         )
+        timingPaused = false
         activeAttempt = attempt.asActiveAttempt()
         return attempt
+    }
+
+    fun pauseTiming(): LessonAttempt? {
+        val current = activeAttempt ?: return null
+        if (timingPaused) return null
+
+        val paused = snapshot(current)
+        timingPaused = true
+        activeAttempt = ActiveAttempt(paused, activeSinceElapsedMs = null)
+        return paused
+    }
+
+    fun resumeTiming(shouldRun: Boolean): LessonAttempt? {
+        val current = activeAttempt ?: return null
+        if (!timingPaused) return null
+
+        timingPaused = false
+        val resumed = current.attempt.copy(updatedAt = clock.currentTimeMillis())
+        activeAttempt = ActiveAttempt(
+            attempt = resumed,
+            activeSinceElapsedMs = clock.elapsedRealtimeMillis().takeIf {
+                shouldRun && resumed.status == LessonAttemptStatus.IN_PROGRESS
+            }
+        )
+        return resumed
     }
 
     fun update(progress: LessonProgress): LessonAttempt? {
@@ -89,6 +116,9 @@ class LessonAttemptTracker(
         )
 
         activeAttempt = updated.asActiveAttempt(nowElapsed)
+        if (updated.status == LessonAttemptStatus.COMPLETED) {
+            timingPaused = false
+        }
         return updated
     }
 
@@ -102,6 +132,7 @@ class LessonAttemptTracker(
 
         if (snapshot.status == LessonAttemptStatus.COMPLETED) {
             activeAttempt = null
+            timingPaused = false
             return snapshot
         }
 
@@ -111,6 +142,7 @@ class LessonAttemptTracker(
             completedAt = null
         )
         activeAttempt = null
+        timingPaused = false
         return abandoned
     }
 
@@ -135,7 +167,7 @@ class LessonAttemptTracker(
             ActiveAttempt(
                 attempt = this,
                 activeSinceElapsedMs = nowElapsed.takeIf {
-                    status == LessonAttemptStatus.IN_PROGRESS
+                    status == LessonAttemptStatus.IN_PROGRESS && !timingPaused
                 }
             )
         }

@@ -103,6 +103,38 @@ class LessonAttemptTrackerTest {
         assertTrue(tracker.hasActiveAttemptFor(lesson.songId))
     }
 
+    @Test
+    fun timingPauseDoesNotCountReferencePlaybackTime() {
+        tracker.start(
+            lesson = lesson,
+            difficulty = Difficulty.EASY,
+            progress = LessonProgress.start(lesson)
+        )
+        clock.advance(1_000)
+
+        tracker.pauseTiming()
+        clock.advance(5_000)
+        tracker.update(
+            LessonProgress.start(lesson).copy(
+                currentIndex = 1,
+                hits = 1
+            )
+        )
+        tracker.resumeTiming(shouldRun = true)
+        clock.advance(3_000)
+
+        val completed = tracker.update(
+            LessonProgress.start(lesson).copy(
+                currentIndex = 2,
+                hits = 2,
+                status = LessonStatus.COMPLETED
+            )
+        )
+
+        assertNotNull(completed)
+        assertEquals(4_000L, completed!!.activeDurationMs)
+    }
+
     private class FakeLessonAttemptClock(
         private var wallTimeMs: Long = 1_000L,
         private var elapsedRealtimeMs: Long = 0L

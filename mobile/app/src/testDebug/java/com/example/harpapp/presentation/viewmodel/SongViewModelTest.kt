@@ -77,6 +77,7 @@ class SongViewModelTest {
         attemptRepository = InMemoryLearningStatisticsRepository()
         attemptClock = FakeLessonAttemptClock()
         SilentAudioPlayer.releaseCalls = 0
+        SilentAudioPlayer.toggleCalls = 0
         SilentAudioPlayer.lastSeekPositionMs = null
         SilentAudioPlayer.playbackStateMutable.value = AudioPlaybackState.Idle
         SilentAudioPlayer.playbackProgressMutable.value = AudioPlaybackProgress.EMPTY
@@ -218,6 +219,37 @@ class SongViewModelTest {
     }
 
     @Test
+    fun referenceTrackCanPlayAndSeekDuringLessonWithoutChangingCounters() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+
+        viewModel.togglePlayPause()
+        assertEquals(1, SilentAudioPlayer.toggleCalls)
+        assertTrue(viewModel.seekTo(1_000L))
+
+        val progress = viewModel.progress.value
+        assertEquals(0, progress?.hits)
+        assertEquals(0, progress?.misses)
+    }
+
+    @Test
+    fun referenceTrackTimeIsExcludedFromActiveDuration() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        attemptClock.advance(1_000)
+
+        SilentAudioPlayer.playbackStateMutable.value =
+            AudioPlaybackState.Playing("midi/test.mid")
+        attemptClock.advance(5_000)
+        SilentAudioPlayer.playbackStateMutable.value =
+            AudioPlaybackState.Paused("midi/test.mid")
+        attemptClock.advance(2_000)
+
+        viewModel.endSession()
+        advanceUntilIdle()
+
+        assertEquals(3_000L, attemptRepository.attempts.values.single().activeDurationMs)
+    }
+
+    @Test
     fun endingSongSessionPausesLessonAndReleasesPlayer() = runTest(dispatcher) {
         harp.reconnect()
         viewModel.startSession(LESSON_SONG_ID)
@@ -273,7 +305,8 @@ class SongViewModelTest {
         artist = "Test",
         difficulty = Difficulty.EASY,
         duration = "0:10",
-        lyricsWithNotes = notes.map { LyricNote("la", it) }
+        lyricsWithNotes = notes.map { LyricNote("la", it) },
+        midiFilePath = "midi/test.mid"
     )
 
     private suspend fun startLessonOnConnectedHarp() {
@@ -686,6 +719,20 @@ class SongViewModelTest {
     }
 
     @Test
+    fun connectionTransitionAwayFromConnectedPausesActiveLesson() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        attemptClock.advance(1_000)
+
+        harp.simulateConnectionState(ConnectionState.DISCONNECTING)
+        attemptClock.advance(5_000)
+        viewModel.endSession()
+        advanceUntilIdle()
+
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(1_000L, attemptRepository.attempts.values.single().activeDurationMs)
+    }
+
+    @Test
     fun lessonStartedWithoutConnectionWaitsForHarp() = runTest(dispatcher) {
         viewModel.loadSong(LESSON_SONG_ID)
 
@@ -880,6 +927,7 @@ class SongViewModelTest {
 
     private object SilentAudioPlayer : AudioPlayer {
         var releaseCalls = 0
+        var toggleCalls = 0
         var lastSeekPositionMs: Long? = null
         val playbackStateMutable = MutableStateFlow<AudioPlaybackState>(
             AudioPlaybackState.Idle
@@ -888,7 +936,10 @@ class SongViewModelTest {
         override val playbackState: StateFlow<AudioPlaybackState> = playbackStateMutable
         override val playbackProgress: StateFlow<AudioPlaybackProgress> = playbackProgressMutable
 
-        override fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean = false
+        override fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean {
+            toggleCalls++
+            return false
+        }
         override fun seekTo(positionMs: Long): Boolean {
             lastSeekPositionMs = positionMs
             val current = playbackProgressMutable.value
