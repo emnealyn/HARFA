@@ -1,6 +1,7 @@
 package com.example.harpapp.presentation.dev
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.harpapp.HarpApplication
+import com.example.harpapp.ReloadSplashActivity
 import com.example.harpapp.device.simulator.FakeInstrumentRepository
 import com.example.harpapp.domain.model.Accidental
 import com.example.harpapp.domain.model.ConnectionState
@@ -476,6 +478,9 @@ private fun Context.findActivity(): Activity? {
 
 private fun Activity.restartTask() {
     (application as HarpApplication).reloadInstrumentDependencies()
-    startActivity(Intent.makeRestartActivityTask(componentName))
-    finish()
+    startActivity(
+        Intent.makeRestartActivityTask(
+            ComponentName(this, ReloadSplashActivity::class.java)
+        )
+    )
 }
