@@ -76,6 +76,8 @@
     <string name="nav_home">Główna</string>
     <string name="nav_song">Utwór</string>
     <string name="nav_settings">Ustawienia</string>
+    <string name="nav_progress">Postępy</string>
+    <string name="progress_title">Postępy</string>
     <string name="progress_empty_title">Zacznij swoją pierwszą lekcję</string>
     <string name="progress_empty_message">Ukończ lekcję, aby zobaczyć tutaj swoje postępy.</string>
     <string name="progress_completed_lessons">Ukończone lekcje</string>

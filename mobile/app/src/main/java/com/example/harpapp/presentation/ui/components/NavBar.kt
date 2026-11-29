@@ -23,6 +23,7 @@ fun NavBar(
         NavBarItem.Home,
         NavBarItem.Song,
         NavBarItem.Harp,
+        NavBarItem.Progress,
         NavBarItem.Settings
 
     ),

@@ -29,6 +29,7 @@ import com.example.harpapp.presentation.ui.screens.BluetoothScreen
 import com.example.harpapp.presentation.ui.screens.HarpScreen
 import com.example.harpapp.presentation.ui.screens.HomeScreen
 import com.example.harpapp.presentation.ui.screens.InitializationErrorScreen
+import com.example.harpapp.presentation.ui.screens.LearningStatisticsScreen
 import com.example.harpapp.presentation.ui.screens.SettingsScreen
 import com.example.harpapp.presentation.ui.screens.SongEmptyScreen
 import com.example.harpapp.presentation.ui.screens.SongScreen
@@ -36,6 +37,7 @@ import com.example.harpapp.initialization.AppInitializationState
 import com.example.harpapp.presentation.viewmodel.BluetoothViewModel
 import com.example.harpapp.presentation.viewmodel.HarpViewModel
 import com.example.harpapp.presentation.viewmodel.HomeViewModel
+import com.example.harpapp.presentation.viewmodel.LearningStatisticsViewModel
 import com.example.harpapp.presentation.viewmodel.SettingsViewModel
 import com.example.harpapp.presentation.viewmodel.SongViewModel
 
@@ -67,6 +69,7 @@ fun AppNavGraph(
 
     val normalizedRoute = when {
         currentRoute == Routes.HOME -> Routes.HOME
+        currentRoute == Routes.PROGRESS -> Routes.PROGRESS
         currentRoute == Routes.SETTINGS -> Routes.SETTINGS
         currentRoute == Routes.BLUETOOTH -> Routes.BLUETOOTH
         currentRoute == Routes.HARP_PATTERN -> Routes.HARP
@@ -82,6 +85,7 @@ fun AppNavGraph(
 
     val isTopLevelRoute = when (currentRoute) {
         Routes.HOME,
+        Routes.PROGRESS,
         Routes.SONG,
         Routes.SETTINGS -> true
         Routes.HARP_PATTERN -> activeHarpSongId == null
@@ -93,6 +97,8 @@ fun AppNavGraph(
         viewModel(factory = appContainer.bluetoothViewModelFactory)
     val songViewModel: SongViewModel = viewModel(factory = appContainer.songViewModelFactory)
     val harpViewModel: HarpViewModel = viewModel(factory = appContainer.harpViewModelFactory)
+    val learningStatisticsViewModel: LearningStatisticsViewModel =
+        viewModel(factory = appContainer.learningStatisticsViewModelFactory)
     val activeSongId = navBackStackEntry
         ?.takeIf { it.destination.route == Routes.SONG_PATTERN }
         ?.arguments
@@ -123,6 +129,7 @@ fun AppNavGraph(
         val isTopLevelDestination = route == Routes.HOME ||
             route == Routes.SONG ||
             route == Routes.HARP ||
+            route == Routes.PROGRESS ||
             route == Routes.SETTINGS
 
         navController.navigate(route) {
@@ -201,6 +208,7 @@ fun AppNavGraph(
         topBar = {
             val title = when (normalizedRoute) {
                 Routes.HOME -> stringResource(R.string.app_name)
+                Routes.PROGRESS -> stringResource(R.string.progress_title)
                 Routes.SETTINGS -> stringResource(R.string.nav_settings)
                 Routes.BLUETOOTH -> stringResource(R.string.title_bluetooth)
                 Routes.HARP -> stringResource(R.string.title_harp)
@@ -257,6 +265,12 @@ fun AppNavGraph(
                     onNavigateToSong = { songId ->
                         navigateToSong(songId)
                     }
+                )
+            }
+
+            composable(Routes.PROGRESS) {
+                LearningStatisticsScreen(
+                    viewModel = learningStatisticsViewModel
                 )
             }
 
