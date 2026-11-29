@@ -294,6 +294,10 @@ fun AppNavGraph(
                     viewModel = songViewModel,
                     onNavigateToHarp = {
                         navigateToHarp(songId)
+                    },
+                    onNavigateToProgress = {
+                        songViewModel.dismissLearningCompleteDialog()
+                        navigateToTopLevel(Routes.PROGRESS)
                     }
                 )
             }

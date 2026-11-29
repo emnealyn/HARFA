@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_calendar_completed_lessons_this_week">Ukończone lekcje w tym tygodniu</string>
+    <string name="progress_calendar_previous_month">Poprzedni miesiąc</string>
+    <string name="progress_calendar_next_month">Następny miesiąc</string>
+    <string name="progress_calendar_close">Zamknij kalendarz</string>
+</resources>

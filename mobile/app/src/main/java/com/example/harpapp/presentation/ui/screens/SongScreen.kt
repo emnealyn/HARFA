@@ -64,6 +64,7 @@ fun SongScreen(
     songId: String,
     viewModel: SongViewModel,
     onNavigateToHarp: () -> Unit,
+    onNavigateToProgress: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState
@@ -109,12 +110,12 @@ fun SongScreen(
             currentNoteIndex = if (isLearningMode) currentNoteIndex else -1,
             learningComplete = learningComplete,
             onDismissDialog = { viewModel.dismissLearningCompleteDialog() },
+            onNavigateToProgress = onNavigateToProgress,
             lessonIssues = lessonIssues,
             onDismissLessonIssues = { viewModel.dismissLessonIssues() },
             isLessonPaused = isLessonPaused,
             canToggleLessonPause = canToggleLessonPause,
             onLessonPauseClick = { viewModel.toggleLessonPause() },
-            onPlayAgainClick = { viewModel.restartLearning() },
             isPausedByConnection = isPausedByConnection,
             songKey = songTuning?.name,
             tuningWarning = tuningWarning,
@@ -553,7 +554,7 @@ fun SongContent(
     isLessonPaused: Boolean = false,
     canToggleLessonPause: Boolean = false,
     onLessonPauseClick: () -> Unit = {},
-    onPlayAgainClick: () -> Unit = {},
+    onNavigateToProgress: () -> Unit = {},
     isPausedByConnection: Boolean = false,
     songKey: String? = null,
     tuningWarning: TuningAnalysis? = null,
@@ -819,7 +820,10 @@ fun SongContent(
         }
 
     if (learningComplete) {
-        CompletedSongDialog(onDismiss = onDismissDialog, onPlayAgain = onPlayAgainClick)
+        CompletedSongDialog(
+            onDismiss = onDismissDialog,
+            onViewProgress = onNavigateToProgress
+        )
     }
 
     if (lessonIssues.isNotEmpty()) {

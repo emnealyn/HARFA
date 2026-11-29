@@ -78,6 +78,7 @@ private fun List<LessonAttempt>.toGlobalLearningStatistics(): GlobalLearningStat
         hits = completedAttempts.sumOf { it.hits },
         misses = completedAttempts.sumOf { it.misses },
         activeDurationMs = completedAttempts.sumOf { it.activeDurationMs },
+        completedLessonTimestamps = completedAttempts.mapNotNull { it.completedAt }.toSet(),
         completedSongsByDifficulty = completedSongsByDifficulty
     )
 }

@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,14 +30,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.harpapp.R
 import com.example.harpapp.domain.model.Difficulty
 import com.example.harpapp.domain.model.GlobalLearningStatistics
+import com.example.harpapp.presentation.ui.components.statistics.LearningActivityCalendar
 import com.example.harpapp.presentation.ui.theme.HARPAppTheme
 import com.example.harpapp.presentation.ui.theme.extendedColors
 import com.example.harpapp.presentation.viewmodel.LearningStatisticsViewModel
@@ -71,7 +75,21 @@ fun LearningStatisticsContent(
         if (statistics.completedLessons == 0) {
             EmptyLearningStatistics()
         } else {
-            LearningStatisticsSummary(statistics = statistics)
+            Column(modifier = Modifier.fillMaxSize()) {
+                LearningActivityCalendar(
+                    completedLessonTimestamps = statistics.completedLessonTimestamps,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    LearningStatisticsSummary(statistics = statistics)
+                }
+            }
         }
     }
 }
@@ -235,16 +253,18 @@ private fun DifficultyBreakdown(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            Difficulty.entries.forEachIndexed { index, difficulty ->
-                DifficultyRow(
-                    difficulty = difficulty,
-                    completedSongs = statistics.completedSongsByDifficulty[difficulty] ?: 0
-                )
-                if (index < Difficulty.entries.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
+            val totalCompletedSongs = statistics.completedSongsByDifficulty.values.sum()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Difficulty.entries.forEach { difficulty ->
+                    val completedSongs =
+                        statistics.completedSongsByDifficulty[difficulty] ?: 0
+                    if (completedSongs > 0 && totalCompletedSongs > 0) {
+                        DifficultyBar(
+                            difficulty = difficulty,
+                            completedSongs = completedSongs,
+                            fraction = completedSongs.toFloat() / totalCompletedSongs
+                        )
+                    }
                 }
             }
         }
@@ -252,9 +272,10 @@ private fun DifficultyBreakdown(
 }
 
 @Composable
-private fun DifficultyRow(
+private fun DifficultyBar(
     difficulty: Difficulty,
-    completedSongs: Int
+    completedSongs: Int,
+    fraction: Float
 ) {
     val label = when (difficulty) {
         Difficulty.EASY -> R.string.difficulty_easy
@@ -270,13 +291,35 @@ private fun DifficultyRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = stringResource(label),
-            style = MaterialTheme.typography.bodyLarge,
-            color = color
-        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(30.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = stringResource(label),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         Text(
             text = completedSongs.toString(),
             style = MaterialTheme.typography.bodyLarge,

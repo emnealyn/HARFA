@@ -6,6 +6,7 @@ data class GlobalLearningStatistics(
     val hits: Int = 0,
     val misses: Int = 0,
     val activeDurationMs: Long = 0L,
+    val completedLessonTimestamps: Set<Long> = emptySet(),
     val completedSongsByDifficulty: Map<Difficulty, Int> =
         Difficulty.entries.associateWith { 0 }
 ) {

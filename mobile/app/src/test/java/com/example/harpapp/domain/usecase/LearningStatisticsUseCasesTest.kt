@@ -54,6 +54,7 @@ class LearningStatisticsUseCasesTest {
         assertEquals(13, statistics.hits)
         assertEquals(7, statistics.misses)
         assertEquals(3_000L, statistics.activeDurationMs)
+        assertEquals(setOf(2_000L), statistics.completedLessonTimestamps)
         assertEquals(13.0 / 20.0, statistics.accuracy, 0.0001)
         assertEquals(1, statistics.completedSongsByDifficulty[Difficulty.EASY])
         assertEquals(0, statistics.completedSongsByDifficulty[Difficulty.MEDIUM])
