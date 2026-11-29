@@ -26,6 +26,8 @@ import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetTuningsUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.InstrumentLessonController
+import com.example.harpapp.domain.usecase.ObserveGlobalLearningStatisticsUseCase
+import com.example.harpapp.domain.usecase.ObserveSongLearningStatisticsUseCase
 import com.example.harpapp.domain.usecase.ObserveSongsUseCase
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
 import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
@@ -77,6 +79,10 @@ class AppContainer(
     private val learningStatisticsRepository: LearningStatisticsRepository =
         LearningStatisticsRepositoryImpl(database.lessonAttemptDao())
     private val saveLessonAttemptUseCase = SaveLessonAttemptUseCase(learningStatisticsRepository)
+    val observeGlobalLearningStatisticsUseCase =
+        ObserveGlobalLearningStatisticsUseCase(learningStatisticsRepository)
+    val observeSongLearningStatisticsUseCase =
+        ObserveSongLearningStatisticsUseCase(learningStatisticsRepository)
     private val filterSongsUseCase = FilterSongsUseCase()
     private val prepareLessonUseCase = PrepareLessonUseCase()
     private val getSongTuningUseCase = GetSongTuningUseCase(tuningRepository)
