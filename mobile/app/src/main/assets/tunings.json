@@ -3,144 +3,336 @@
     "id": "a-major",
     "name": "A-dur",
     "type": "MAJOR",
-    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Ciepła, radosna tonacja z trzema krzyżykami (F♯, C♯, G♯). Często pojawia się w muzyce pop i rockowej oraz w utworach na gitarę i skrzypce. Tonacja równoległa: f#-moll.",
+        "en": "A warm, joyful key with three sharps (F♯, C♯, G♯). Often heard in pop and rock music and in pieces for guitar and violin. Relative key: F♯ minor."
+      },
+      "notes": ["A", "B", "C#", "D", "E", "F#", "G#"],
+      "enharmonic": null
+    }
   },
   {
     "id": "b-major",
     "name": "B-dur",
     "type": "MAJOR",
-    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Tonacja z pięcioma krzyżykami, w polskim nazewnictwie H-dur. Spotykana rzadziej, brzmi jasno i intensywnie. Tonacja równoległa: g#-moll.",
+        "en": "A key with five sharps. Used less often, it sounds bright and intense. Relative key: G♯ minor."
+      },
+      "notes": ["B", "C#", "D#", "E", "F#", "G#", "A#"],
+      "enharmonic": "Cb-dur"
+    }
   },
   {
     "id": "c-major",
     "name": "C-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Najprostsza tonacja: nie ma znaków przykluczowych, więc wszystkie przełączniki stoją w pozycji ♮. Zwykle od niej zaczyna się naukę, a wiele piosenek dziecięcych i ćwiczeń jest zapisanych właśnie w C-dur. Tonacja równoległa: a-moll.",
+        "en": "The simplest key: it has no sharps or flats, so every lever is set to ♮. It is usually the first key learners meet, and many children's songs and exercises are written in it. Relative key: A minor."
+      },
+      "notes": ["C", "D", "E", "F", "G", "A", "B"],
+      "enharmonic": null
+    }
   },
   {
     "id": "d-major",
     "name": "D-dur",
     "type": "MAJOR",
-    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Jasna i dźwięczna tonacja z dwoma krzyżykami (F♯, C♯). Lubiana w muzyce barokowej i skrzypcowej – w niej napisano m.in. Kanon D-dur Pachelbela. Tonacja równoległa: b-moll (w polskim nazewnictwie h-moll).",
+        "en": "A bright, ringing key with two sharps (F♯, C♯). Popular in Baroque and violin music – Pachelbel's Canon in D is written in it. Relative key: B minor."
+      },
+      "notes": ["D", "E", "F#", "G", "A", "B", "C#"],
+      "enharmonic": null
+    }
   },
   {
     "id": "e-major",
     "name": "E-dur",
     "type": "MAJOR",
-    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Błyszcząca tonacja z czterema krzyżykami (F♯, C♯, G♯, D♯). Popularna w muzyce gitarowej, rockowej i bluesowej. Tonacja równoległa: c#-moll.",
+        "en": "A brilliant key with four sharps (F♯, C♯, G♯, D♯). Popular in guitar, rock and blues music. Relative key: C♯ minor."
+      },
+      "notes": ["E", "F#", "G#", "A", "B", "C#", "D#"],
+      "enharmonic": null
+    }
   },
   {
     "id": "f-major",
     "name": "F-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Spokojna, ciepła tonacja z jednym bemolem (B♭). Często kojarzona z muzyką pastoralną – w F-dur jest VI Symfonia „Pastoralna” Beethovena. Tonacja równoległa: d-moll.",
+        "en": "A calm, warm key with one flat (B♭). Often linked with pastoral music – Beethoven's Sixth \"Pastoral\" Symphony is in F major. Relative key: D minor."
+      },
+      "notes": ["F", "G", "A", "Bb", "C", "D", "E"],
+      "enharmonic": null
+    }
   },
   {
     "id": "g-major",
     "name": "G-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Jasna, pogodna tonacja z jednym krzyżykiem (F♯). Często spotykana w muzyce ludowej i piosenkach, wygodna także dla gitary i skrzypiec. Tonacja równoległa: e-moll.",
+        "en": "A bright, cheerful key with one sharp (F♯). Common in folk music and songs, and comfortable to play on guitar and violin. Relative key: E minor."
+      },
+      "notes": ["G", "A", "B", "C", "D", "E", "F#"],
+      "enharmonic": null
+    }
   },
   {
     "id": "bb-major",
     "name": "Bb-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Tonacja z dwoma bemolami (B♭, E♭), w polskim nazewnictwie B-dur. Bardzo popularna w muzyce na instrumenty dęte i w orkiestrach dętych. Tonacja równoległa: g-moll.",
+        "en": "A key with two flats (B♭, E♭). Very popular in music for wind instruments and in brass bands. Relative key: G minor."
+      },
+      "notes": ["Bb", "C", "D", "Eb", "F", "G", "A"],
+      "enharmonic": null
+    }
   },
   {
     "id": "db-major",
     "name": "Db-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "FLAT", "A": "FLAT", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "FLAT", "A": "FLAT", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Ciepła, aksamitna tonacja z pięcioma bemolami, w polskim nazewnictwie Des-dur. Lubiana przez pianistów – w niej jest m.in. „Clair de lune” Debussy’ego. Tonacja równoległa: bb-moll.",
+        "en": "A warm, velvety key with five flats. Loved by pianists – Debussy's \"Clair de lune\" is written in it. Relative key: B♭ minor."
+      },
+      "notes": ["Db", "Eb", "F", "Gb", "Ab", "Bb", "C"],
+      "enharmonic": "C#-dur"
+    }
   },
   {
     "id": "eb-major",
     "name": "Eb-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Uroczysta, pełna brzmienia tonacja z trzema bemolami (B♭, E♭, A♭), w polskim nazewnictwie Es-dur. W niej napisano m.in. III Symfonię „Eroica” Beethovena. Tonacja równoległa: c-moll.",
+        "en": "A stately, full-sounding key with three flats (B♭, E♭, A♭). Beethoven's Third \"Eroica\" Symphony is written in it. Relative key: C minor."
+      },
+      "notes": ["Eb", "F", "G", "Ab", "Bb", "C", "D"],
+      "enharmonic": null
+    }
   },
   {
     "id": "fs-major",
     "name": "F#-dur",
     "type": "MAJOR",
-    "levers": { "C": "SHARP", "D": "SHARP", "E": "SHARP", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "SHARP", "E": "SHARP", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Tonacja z sześcioma krzyżykami, w tym rzadkim E♯ (w polskim nazewnictwie Fis-dur). Spotykana głównie w muzyce fortepianowej, np. w Barkaroli Chopina. Tonacja równoległa: d#-moll.",
+        "en": "A key with six sharps, including the rare E♯. Found mostly in piano music, for example Chopin's Barcarolle. Relative key: D♯ minor."
+      },
+      "notes": ["F#", "G#", "A#", "B", "C#", "D#", "E#"],
+      "enharmonic": "Gb-dur"
+    }
   },
   {
     "id": "ab-major",
     "name": "Ab-dur",
     "type": "MAJOR",
-    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Miękka, liryczna tonacja z czterema bemolami (B♭, E♭, A♭, D♭), w polskim nazewnictwie As-dur. Chętnie używana w romantycznej muzyce fortepianowej. Tonacja równoległa: f-moll.",
+        "en": "A soft, lyrical key with four flats (B♭, E♭, A♭, D♭). A favourite in Romantic piano music. Relative key: F minor."
+      },
+      "notes": ["Ab", "Bb", "C", "Db", "Eb", "F", "G"],
+      "enharmonic": null
+    }
   },
   {
     "id": "a-minor",
     "name": "a-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Najprostsza tonacja molowa: tak jak C-dur nie ma znaków przykluczowych. Brzmi melancholijnie; w a-moll jest np. „Dla Elizy” Beethovena. Tonacja równoległa: C-dur.",
+        "en": "The simplest minor key: like C major, it has no sharps or flats. It sounds melancholic; Beethoven's \"Für Elise\" is in A minor. Relative key: C major."
+      },
+      "notes": ["A", "B", "C", "D", "E", "F", "G"],
+      "enharmonic": null
+    }
   },
   {
     "id": "b-minor",
     "name": "b-moll",
     "type": "MINOR",
-    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Poważna, skupiona tonacja z dwoma krzyżykami (F♯, C♯), w polskim nazewnictwie h-moll. W niej jest m.in. Msza h-moll Bacha. Tonacja równoległa: D-dur.",
+        "en": "A serious, focused key with two sharps (F♯, C♯). Bach's Mass in B minor is written in it. Relative key: D major."
+      },
+      "notes": ["B", "C#", "D", "E", "F#", "G", "A"],
+      "enharmonic": null
+    }
   },
   {
     "id": "c-minor",
     "name": "c-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Dramatyczna, burzliwa tonacja z trzema bemolami (B♭, E♭, A♭). W c-moll jest m.in. V Symfonia Beethovena. Tonacja równoległa: Eb-dur.",
+        "en": "A dramatic, stormy key with three flats (B♭, E♭, A♭). Beethoven's Fifth Symphony is in C minor. Relative key: E♭ major."
+      },
+      "notes": ["C", "D", "Eb", "F", "G", "Ab", "Bb"],
+      "enharmonic": null
+    }
   },
   {
     "id": "d-minor",
     "name": "d-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Poważna, często dramatyczna tonacja z jednym bemolem (B♭). W d-moll jest m.in. Toccata i fuga Bacha oraz Requiem Mozarta. Tonacja równoległa: F-dur.",
+        "en": "A serious, often dramatic key with one flat (B♭). Bach's Toccata and Fugue and Mozart's Requiem are in D minor. Relative key: F major."
+      },
+      "notes": ["D", "E", "F", "G", "A", "Bb", "C"],
+      "enharmonic": null
+    }
   },
   {
     "id": "e-minor",
     "name": "e-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "NATURAL", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Molowa tonacja z jednym krzyżykiem (F♯). Bardzo częsta w muzyce gitarowej i ludowej. Tonacja równoległa: G-dur.",
+        "en": "A minor key with one sharp (F♯). Very common in guitar and folk music. Relative key: G major."
+      },
+      "notes": ["E", "F#", "G", "A", "B", "C", "D"],
+      "enharmonic": null
+    }
   },
   {
     "id": "f-minor",
     "name": "f-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "FLAT", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Ciemna, żałobna tonacja z czterema bemolami (B♭, E♭, A♭, D♭). Spotykana w muzyce romantycznej, np. w II Koncercie fortepianowym Chopina. Tonacja równoległa: Ab-dur.",
+        "en": "A dark, mournful key with four flats (B♭, E♭, A♭, D♭). Found in Romantic music, for example Chopin's Piano Concerto No. 2. Relative key: A♭ major."
+      },
+      "notes": ["F", "G", "Ab", "Bb", "C", "Db", "Eb"],
+      "enharmonic": null
+    }
   },
   {
     "id": "g-minor",
     "name": "g-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "NATURAL", "E": "FLAT", "F": "NATURAL", "G": "NATURAL", "A": "NATURAL", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Smutna, ale pełna energii tonacja z dwoma bemolami (B♭, E♭). W niej napisano m.in. 40. Symfonię Mozarta. Tonacja równoległa: Bb-dur (w polskim nazewnictwie B-dur).",
+        "en": "A sad yet energetic key with two flats (B♭, E♭). Mozart's Symphony No. 40 is written in it. Relative key: B♭ major."
+      },
+      "notes": ["G", "A", "Bb", "C", "D", "Eb", "F"],
+      "enharmonic": null
+    }
   },
   {
     "id": "fs-minor",
     "name": "f#-moll",
     "type": "MINOR",
-    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "NATURAL", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Tęskna tonacja z trzema krzyżykami (F♯, C♯, G♯), w polskim nazewnictwie fis-moll. Spotykana w muzyce romantycznej i we współczesnej muzyce popularnej. Tonacja równoległa: A-dur.",
+        "en": "A wistful key with three sharps (F♯, C♯, G♯). Found in Romantic music and in today's popular music. Relative key: A major."
+      },
+      "notes": ["F#", "G#", "A", "B", "C#", "D", "E"],
+      "enharmonic": null
+    }
   },
   {
     "id": "cs-minor",
     "name": "c#-moll",
     "type": "MINOR",
-    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "NATURAL", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Dramatyczna tonacja z czterema krzyżykami (F♯, C♯, G♯, D♯), w polskim nazewnictwie cis-moll. W niej napisano m.in. „Sonatę księżycową” Beethovena. Tonacja równoległa: E-dur.",
+        "en": "A dramatic key with four sharps (F♯, C♯, G♯, D♯). Beethoven's \"Moonlight\" Sonata is written in it. Relative key: E major."
+      },
+      "notes": ["C#", "D#", "E", "F#", "G#", "A", "B"],
+      "enharmonic": null
+    }
   },
   {
     "id": "bb-minor",
     "name": "bb-moll",
     "type": "MINOR",
-    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "FLAT", "A": "FLAT", "B": "FLAT" }
+    "levers": { "C": "NATURAL", "D": "FLAT", "E": "FLAT", "F": "NATURAL", "G": "FLAT", "A": "FLAT", "B": "FLAT" },
+    "info": {
+      "description": {
+        "pl": "Mroczna tonacja z pięcioma bemolami, w polskim nazewnictwie b-moll. W niej jest m.in. Sonata b-moll Chopina z marszem żałobnym. Tonacja równoległa: Db-dur.",
+        "en": "A gloomy key with five flats. Chopin's Sonata in B♭ minor, with its funeral march, is written in it. Relative key: D♭ major."
+      },
+      "notes": ["Bb", "C", "Db", "Eb", "F", "Gb", "Ab"],
+      "enharmonic": "a#-moll"
+    }
   },
   {
     "id": "gs-minor",
     "name": "g#-moll",
     "type": "MINOR",
-    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "SHARP", "E": "NATURAL", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Ciemna tonacja z pięcioma krzyżykami, w polskim nazewnictwie gis-moll. Używana rzadziej, głównie w muzyce fortepianowej. Tonacja równoległa: B-dur (w polskim nazewnictwie H-dur).",
+        "en": "A dark key with five sharps. Used less often, mainly in piano music. Relative key: B major."
+      },
+      "notes": ["G#", "A#", "B", "C#", "D#", "E", "F#"],
+      "enharmonic": "ab-moll"
+    }
   },
   {
     "id": "ds-minor",
     "name": "d#-moll",
     "type": "MINOR",
-    "levers": { "C": "SHARP", "D": "SHARP", "E": "SHARP", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" }
+    "levers": { "C": "SHARP", "D": "SHARP", "E": "SHARP", "F": "SHARP", "G": "SHARP", "A": "SHARP", "B": "NATURAL" },
+    "info": {
+      "description": {
+        "pl": "Rzadka tonacja z sześcioma krzyżykami, w tym E♯ (w polskim nazewnictwie dis-moll). Pojawia się głównie w muzyce fortepianowej, np. w Etiudzie op. 8 nr 12 Skriabina. Tonacja równoległa: F#-dur.",
+        "en": "A rare key with six sharps, including E♯. It appears mostly in piano music, for example Scriabin's Étude Op. 8 No. 12. Relative key: F♯ major."
+      },
+      "notes": ["D#", "E#", "F#", "G#", "A#", "B", "C#"],
+      "enharmonic": "eb-moll"
+    }
   }
 ]
