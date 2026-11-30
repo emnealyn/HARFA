@@ -11,5 +11,7 @@ object Routes {
     const val HARP_PATTERN = "harp?songId={songId}"
     fun createHarpRoute(songId: String): String = "harp?songId=$songId"
 
+    const val GUIDE = "guide"
+
     const val DEV_SIMULATOR = "dev_simulator"
 }

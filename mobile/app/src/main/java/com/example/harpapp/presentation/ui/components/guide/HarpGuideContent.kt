@@ -21,10 +21,10 @@ fun HarpGuideContent() {
     TextSection(
         title = stringResource(R.string.key_info_levers_title),
         paragraphs = listOf(stringResource(R.string.key_info_levers_body)),
-        bullets = listOf(
-            stringResource(R.string.key_info_levers_flat),
-            stringResource(R.string.key_info_levers_natural),
-            stringResource(R.string.key_info_levers_sharp)
+        labeledItems = listOf(
+            stringResource(R.string.key_info_levers_flat_position) to stringResource(R.string.key_info_levers_flat),
+            stringResource(R.string.key_info_levers_natural_position) to stringResource(R.string.key_info_levers_natural),
+            stringResource(R.string.key_info_levers_sharp_position) to stringResource(R.string.key_info_levers_sharp)
         )
     )
     TextSection(

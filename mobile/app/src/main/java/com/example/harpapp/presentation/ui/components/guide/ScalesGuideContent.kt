@@ -36,5 +36,12 @@ fun ScalesGuideContent(tunings: List<Tuning>) {
             }
         )
     )
+    TextSection(
+        title = stringResource(R.string.key_info_relative_title),
+        paragraphs = listOf(
+            stringResource(R.string.key_info_relative_body),
+            stringResource(R.string.key_info_relative_examples)
+        )
+    )
     TuningCatalogSection(tunings)
 }

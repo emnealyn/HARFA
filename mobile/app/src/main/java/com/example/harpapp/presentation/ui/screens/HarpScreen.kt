@@ -46,6 +46,7 @@ import com.example.harpapp.presentation.ui.connectionStateMessage
 import com.example.harpapp.presentation.ui.connectionStateTitle
 import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
+import com.example.harpapp.presentation.ui.components.KeyInfoButton
 import com.example.harpapp.presentation.ui.components.harp.BatterySection
 import com.example.harpapp.presentation.ui.components.harp.DeviceCard
 import com.example.harpapp.presentation.ui.components.harp.HarpIllustration
@@ -64,7 +65,8 @@ import com.example.harpapp.presentation.viewmodel.HarpViewModel
 fun HarpScreen(
     viewModel: HarpViewModel,
     onNavigateToBluetooth: () -> Unit,
-    onBackToSong: () -> Unit = {}
+    onBackToSong: () -> Unit = {},
+    onNavigateToGuide: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val selectedNote by viewModel.selectedNote.collectAsState()
@@ -109,6 +111,7 @@ fun HarpScreen(
                     detectedTunings = detectedTunings,
                     onNavigateToBluetooth = onNavigateToBluetooth,
                     onBackToSong = onBackToSong,
+                    onNavigateToGuide = onNavigateToGuide,
                     modifier = Modifier
                         .weight(0.6f)
                         .fillMaxHeight()
@@ -139,6 +142,7 @@ fun HarpScreen(
                     detectedTunings = detectedTunings,
                     onNavigateToBluetooth = onNavigateToBluetooth,
                     onBackToSong = onBackToSong,
+                    onNavigateToGuide = onNavigateToGuide,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
@@ -159,6 +163,7 @@ private fun HarpContent(
     detectedTunings: List<Tuning>,
     onNavigateToBluetooth: () -> Unit,
     onBackToSong: () -> Unit,
+    onNavigateToGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -193,17 +198,38 @@ private fun HarpContent(
                             onNoteClick = onNoteClick,
                             highlight = changes?.levers.orEmpty().associate { it.name to it.to }
                         )
-                        if (detectedTunings.isNotEmpty()) {
-                            Text(
-                                text = stringResource(
-                                    R.string.harp_detected_key,
-                                    detectedTunings.joinToString(" / ") { it.name }
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (detectedTunings.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.harp_detected_key,
+                                        detectedTunings.joinToString(" / ") { it.name }
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.harp_no_detected_key),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            KeyInfoButton(
+                                tunings = detectedTunings,
+                                onLearnMore = onNavigateToGuide
                             )
                         }
-                        OctaveShiftSection(uiState.tuning, targetShift = changes?.octave)
+                        OctaveShiftSection(
+                            tuning = uiState.tuning,
+                            targetShift = changes?.octave,
+                            onLearnMore = onNavigateToGuide
+                        )
                         Text(
                             text = stringResource(R.string.harp_tuning_hint),
                             style = MaterialTheme.typography.bodySmall,
@@ -217,6 +243,7 @@ private fun HarpContent(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(50.dp))
     }
 }
 
