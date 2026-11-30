@@ -1,0 +1,43 @@
+package com.example.harpapp.presentation.ui.components.guide
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.example.harpapp.R
+
+@Composable
+fun HarpGuideContent() {
+    TextSection(
+        title = stringResource(R.string.key_info_classic_harp_title),
+        paragraphs = listOf(
+            stringResource(R.string.key_info_classic_harp_body),
+            stringResource(R.string.key_info_classic_harp_levers)
+        ),
+        initiallyExpanded = true
+    )
+    TextSection(
+        title = stringResource(R.string.key_info_strings_title),
+        paragraphs = listOf(stringResource(R.string.key_info_strings_body))
+    )
+    TextSection(
+        title = stringResource(R.string.key_info_levers_title),
+        paragraphs = listOf(stringResource(R.string.key_info_levers_body)),
+        bullets = listOf(
+            stringResource(R.string.key_info_levers_flat),
+            stringResource(R.string.key_info_levers_natural),
+            stringResource(R.string.key_info_levers_sharp)
+        )
+    )
+    TextSection(
+        title = stringResource(R.string.key_info_octave_title),
+        paragraphs = listOf(stringResource(R.string.key_info_octave_body)),
+        bullets = listOf(
+            stringResource(R.string.key_info_octave_down),
+            stringResource(R.string.key_info_octave_none),
+            stringResource(R.string.key_info_octave_up)
+        )
+    )
+    TextSection(
+        title = stringResource(R.string.key_info_changes_title),
+        paragraphs = listOf(stringResource(R.string.key_info_changes_body))
+    )
+}
