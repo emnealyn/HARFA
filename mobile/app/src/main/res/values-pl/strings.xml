@@ -209,9 +209,12 @@
     <string name="key_info_levers_sharp">♯ (krzyżyk) podwyższa dźwięk o pół tonu</string>
     <string name="key_info_octave_title">Transpozycja oktawowa</string>
     <string name="key_info_octave_body">Harfa obejmuje jednocześnie zakres dwóch oktaw – w ustawieniu domyślnym od C2 do C4. Przełącznik oktawy pozwala przesunąć wszystkie struny o oktawę w dół lub w górę. Skala pozostaje bez zmian, zmienia się jedynie wysokość dźwięków.</string>
-    <string name="key_info_octave_down">−1: od C1 do C3</string>
-    <string name="key_info_octave_none">0: od C2 do C4</string>
-    <string name="key_info_octave_up">+1: od C3 do C5</string>
+    <string name="key_info_octave_down_position">−1</string>
+    <string name="key_info_octave_down">od C1 do C3</string>
+    <string name="key_info_octave_none_position">0</string>
+    <string name="key_info_octave_none">od C2 do C4</string>
+    <string name="key_info_octave_up_position">+1</string>
+    <string name="key_info_octave_up">od C3 do C5</string>
     <string name="key_info_changes_title">Zmiana ustawienia</string>
     <string name="key_info_changes_body">Przełączniki i oktawę ustawia się na samej harfie. Aplikacja odczytuje ich położenie, a gdy utwór wymaga innego ustawienia, podpowiada, co zmienić.</string>
     <string name="harp_detected_key">Wykryta tonacja: %1$s</string>

@@ -211,9 +211,12 @@
     <string name="key_info_levers_sharp">♯ (sharp) raises the note by a semitone</string>
     <string name="key_info_octave_title">Octave shift</string>
     <string name="key_info_octave_body">The harp covers a range of two octaves at a time – C2 to C4 by default. The octave switch shifts all strings one octave down or up. The scale stays the same; only the pitch of the notes changes.</string>
-    <string name="key_info_octave_down">−1: from C1 to C3</string>
-    <string name="key_info_octave_none">0: from C2 to C4</string>
-    <string name="key_info_octave_up">+1: from C3 to C5</string>
+    <string name="key_info_octave_down_position">−1</string>
+    <string name="key_info_octave_down">from C1 to C3</string>
+    <string name="key_info_octave_none_position">0</string>
+    <string name="key_info_octave_none">from C2 to C4</string>
+    <string name="key_info_octave_up_position">+1</string>
+    <string name="key_info_octave_up">from C3 to C5</string>
     <string name="key_info_changes_title">Changing the setting</string>
     <string name="key_info_changes_body">The levers and the octave switch are set on the harp itself. The app reads their position and, when a song needs a different setting, tells you what to change.</string>
     <string name="harp_detected_key">Detected key: %1$s</string>

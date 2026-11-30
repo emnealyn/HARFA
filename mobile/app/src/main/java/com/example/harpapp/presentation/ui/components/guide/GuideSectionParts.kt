@@ -26,8 +26,8 @@ fun GroupTitle(text: String) {
 fun TextSection(
     title: String,
     paragraphs: List<String>,
-    bullets: List<String> = emptyList(),
     labeledItems: List<Pair<String, String>> = emptyList(),
+    alignLabelsToEnd: Boolean = false,
     initiallyExpanded: Boolean = false
 ) {
     ExpandableCard(
@@ -49,19 +49,8 @@ fun TextSection(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            if (bullets.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    bullets.forEach { bullet ->
-                        Text(
-                            text = "• $bullet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
             if (labeledItems.isNotEmpty()) {
-                LabeledList(labeledItems)
+                LabeledList(labeledItems, alignLabelsToEnd = alignLabelsToEnd)
             }
         }
     }
@@ -70,6 +59,7 @@ fun TextSection(
 @Composable
 private fun LabeledList(
     items: List<Pair<String, String>>,
+    alignLabelsToEnd: Boolean,
     columnGap: Dp = 12.dp,
     rowGap: Dp = 4.dp
 ) {
@@ -78,7 +68,7 @@ private fun LabeledList(
             items.forEach { (label, value) ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -105,7 +95,8 @@ private fun LabeledList(
         layout(constraints.maxWidth, height) {
             var y = 0
             labels.indices.forEach { index ->
-                labels[index].place(0, y)
+                val labelX = if (alignLabelsToEnd) labelWidth - labels[index].width else 0
+                labels[index].place(labelX, y)
                 values[index].place(labelWidth + gap, y)
                 y += rowHeights[index] + rowSpacing
             }
