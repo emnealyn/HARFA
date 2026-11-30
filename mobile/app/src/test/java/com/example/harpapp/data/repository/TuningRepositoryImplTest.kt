@@ -2,6 +2,7 @@ package com.example.harpapp.data.repository
 
 import com.example.harpapp.data.catalog.TuningCatalogDataSource
 import com.example.harpapp.data.catalog.dto.TuningCatalogDto
+import com.example.harpapp.data.catalog.dto.TuningInfoDto
 import com.example.harpapp.domain.model.Accidental
 import com.example.harpapp.domain.model.NoteName
 import com.example.harpapp.domain.model.TuningType
@@ -39,6 +40,33 @@ class TuningRepositoryImplTest {
         assertEquals(Accidental.SHARP, tuning.levers[NoteName.F])
         assertEquals(NoteName.entries.toSet(), tuning.levers.keys)
         assertEquals(Accidental.SHARP, tuning.toInstrumentState().lever(NoteName.F))
+    }
+
+    @Test
+    fun `informacje o strojeniu mapuja sie na model domenowy`() = runTest {
+        val info = TuningInfoDto(
+            description = mapOf("pl" to "Opis", "en" to "Description"),
+            notes = listOf("G", "A", "B", "C", "D", "E", "F#"),
+            enharmonic = null
+        )
+        val repo = repository(TuningCatalogDto("g-major", "G-dur", "MAJOR", levers("F" to "SHARP"), info))
+
+        val tuningInfo = repo.getTuning("g-major")!!.info!!
+
+        assertEquals("Opis", tuningInfo.description.forLanguage("pl"))
+        assertEquals("Description", tuningInfo.description.forLanguage("en"))
+        assertEquals("F#", tuningInfo.notes.last())
+        assertNull(tuningInfo.enharmonic)
+    }
+
+    @Test
+    fun `niepelne informacje nie odrzucaja strojenia`() = runTest {
+        val info = TuningInfoDto(description = mapOf("pl" to "Opis"), notes = listOf("C"))
+        val repo = repository(TuningCatalogDto("c-major", "C-dur", "MAJOR", levers(), info))
+
+        val tuning = repo.getTuning("c-major")!!
+
+        assertNull(tuning.info)
     }
 
     @Test

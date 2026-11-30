@@ -10,7 +10,8 @@ data class Tuning(
     val id: String,
     val name: String,
     val type: TuningType,
-    val levers: Map<NoteName, Accidental>
+    val levers: Map<NoteName, Accidental>,
+    val info: TuningInfo? = null
 ) {
     fun toInstrumentState(base: InstrumentState = InstrumentState.DEFAULT): InstrumentState =
         levers.entries.fold(base) { state, (name, position) ->

@@ -41,7 +41,9 @@ import com.example.harpapp.domain.model.CatalogIssue
 import com.example.harpapp.domain.model.Difficulty
 import com.example.harpapp.domain.model.LyricNote
 import com.example.harpapp.domain.model.Song
+import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
+import com.example.harpapp.presentation.ui.components.KeyInfoButton
 import com.example.harpapp.presentation.ui.components.home.getCoverResourceId
 import com.example.harpapp.presentation.ui.components.song.CompletedSongDialog
 import com.example.harpapp.presentation.ui.components.song.ConnectionLostDialog
@@ -72,7 +74,8 @@ fun SongScreen(
     viewModel: SongViewModel,
     onNavigateToHarp: () -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToBluetooth: () -> Unit = {}
+    onNavigateToBluetooth: () -> Unit = {},
+    onNavigateToGuide: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState
     val isPlaying by viewModel.isPlaying
@@ -125,12 +128,13 @@ fun SongScreen(
             onPlayAgainClick = { viewModel.restartLearning() },
             onEndLearningConfirm = { viewModel.endLearning() },
             isPausedByConnection = isPausedByConnection,
-            songKey = songTuning?.name,
+            songTuning = songTuning,
             tuningWarning = tuningWarning,
             stepHint = stepHint,
             tuningStartWarning = tuningStartWarning,
             onNavigateToHarp = onNavigateToHarp,
             onNavigateToBluetooth = onNavigateToBluetooth,
+            onNavigateToGuide = onNavigateToGuide,
             onStartDespiteTuning = { viewModel.confirmStartDespiteTuning() },
             onCancelTuningStart = { viewModel.cancelTuningStart() },
             onStartDialogGoToHarp = {
@@ -170,12 +174,15 @@ private fun ConnectionLostBanner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SongKeyText(key: String) {
-    Text(
-        text = stringResource(R.string.song_key, key),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+private fun SongKeyText(tuning: Tuning, onLearnMore: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.song_key, tuning.name),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        KeyInfoButton(tunings = listOf(tuning), onLearnMore = onLearnMore)
+    }
 }
 
 @Composable
@@ -449,7 +456,7 @@ fun SongContent(
     onPlayAgainClick: () -> Unit = {},
     onEndLearningConfirm: () -> Unit = {},
     isPausedByConnection: Boolean = false,
-    songKey: String? = null,
+    songTuning: Tuning? = null,
     tuningWarning: TuningAnalysis? = null,
     stepHint: StepTuningHint? = null,
     tuningStartWarning: TuningAnalysis? = null,
@@ -458,6 +465,7 @@ fun SongContent(
     onCancelTuningStart: () -> Unit = {},
     onStartDialogGoToHarp: () -> Unit = {},
     onNavigateToBluetooth: () -> Unit = {},
+    onNavigateToGuide: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -556,7 +564,7 @@ fun SongContent(
                     TuningBanners(
                         tuningWarning = tuningWarning,
                         stepHint = stepHint,
-                        keyName = songKey,
+                        keyName = songTuning?.name,
                         onNavigateToHarp = onNavigateToHarp,
                         modifier = Modifier.padding(top = 8.dp)
                     )
@@ -572,7 +580,7 @@ fun SongContent(
                         color = MaterialTheme.colorScheme.onBackground
                     )
 
-                    songKey?.let { SongKeyText(it) }
+                    songTuning?.let { SongKeyText(it, onNavigateToGuide) }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -654,7 +662,7 @@ fun SongContent(
                 TuningBanners(
                     tuningWarning = tuningWarning,
                     stepHint = stepHint,
-                    keyName = songKey,
+                    keyName = songTuning?.name,
                     onNavigateToHarp = onNavigateToHarp,
                     modifier = Modifier.padding(bottom = 16.dp)
                 )
@@ -669,7 +677,7 @@ fun SongContent(
                         color = MaterialTheme.colorScheme.onBackground
                     )
 
-                    songKey?.let { SongKeyText(it) }
+                    songTuning?.let { SongKeyText(it, onNavigateToGuide) }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -728,7 +736,7 @@ fun SongContent(
     tuningStartWarning?.let { analysis ->
         TuningMismatchDialog(
             analysis = analysis,
-            keyName = songKey,
+            keyName = songTuning?.name,
             onGoToHarp = onStartDialogGoToHarp,
             onStartAnyway = onStartDespiteTuning,
             onDismiss = onCancelTuningStart
