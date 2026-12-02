@@ -298,7 +298,8 @@ fun AppNavGraph(
                     onNavigateToProgress = {
                         songViewModel.dismissLearningCompleteDialog()
                         navigateToTopLevel(Routes.PROGRESS)
-                    }
+                    },
+                    onNavigateToBluetooth = ::navigateToBluetooth
                 )
             }
 
