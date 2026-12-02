@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.harpapp.R
@@ -216,7 +217,10 @@ private fun LessonPauseButton(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = if (isPaused) stringResource(R.string.resume_learning)
-            else stringResource(R.string.pause_learning)
+            else stringResource(R.string.pause_learning),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -256,7 +260,7 @@ private fun LearningModeControls(
                 onClick = onLearningModeClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(buttonHeight),
+                    .heightIn(min = buttonHeight),
                 colors = buttonColors,
                 shape = buttonShape
             ) {
@@ -264,7 +268,10 @@ private fun LearningModeControls(
                     text = if (isLearningMode) stringResource(R.string.stop_learning)
                     else stringResource(R.string.start_learning),
                     style = textStyle,
-                    fontWeight = fontWeight
+                    fontWeight = fontWeight,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -282,14 +289,17 @@ private fun LearningModeControls(
                     onClick = onResumeLearningClick,
                     modifier = Modifier
                         .weight(1f)
-                        .height(buttonHeight),
+                        .heightIn(min = buttonHeight),
                     colors = buttonColors,
                     shape = buttonShape
                 ) {
                     Text(
                         text = stringResource(R.string.resume_learning_short),
                         style = textStyle,
-                        fontWeight = fontWeight
+                        fontWeight = fontWeight,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -297,13 +307,16 @@ private fun LearningModeControls(
                     onClick = onRestartLearningClick,
                     modifier = Modifier
                         .weight(1f)
-                        .height(buttonHeight),
+                        .heightIn(min = buttonHeight),
                     shape = buttonShape
                 ) {
                     Text(
                         text = stringResource(R.string.restart_learning_short),
                         style = textStyle,
-                        fontWeight = fontWeight
+                        fontWeight = fontWeight,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

@@ -10,9 +10,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.harpapp.presentation.ui.theme.extendedColors
+import kotlin.math.max
 
 @Composable
 fun NavBar(
@@ -32,6 +36,8 @@ fun NavBar(
 
     val colors = MaterialTheme.colorScheme
     val accent = MaterialTheme.extendedColors.navSelected
+    val fontScale = LocalDensity.current.fontScale
+    val labelFontSize = (11f / max(1f, fontScale)).sp
 
     Column(modifier = modifier) {
         HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = 0.6f))
@@ -53,7 +59,13 @@ fun NavBar(
                         )
                     },
                     label = {
-                        Text(stringResource(item.titleResId))
+                        Text(
+                            text = stringResource(item.titleResId),
+                            fontSize = labelFontSize,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
                     },
                     selected = selected,
                     onClick = {

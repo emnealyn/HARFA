@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -193,6 +196,7 @@ private fun LearningStatisticsSummary(
                 label = stringResource(R.string.progress_active_time),
                 value = formatActiveDuration(statistics.activeDurationMs),
                 icon = Icons.Default.Timer,
+                maxValueFontScale = 1.25f,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -206,7 +210,9 @@ private fun StatisticsRow(
     content: @Composable RowScope.() -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         content = content
     )
@@ -217,10 +223,22 @@ private fun StatisticsCard(
     label: String,
     value: String,
     icon: ImageVector,
+    maxValueFontScale: Float? = null,
     modifier: Modifier = Modifier
 ) {
+    val valueStyle = MaterialTheme.typography.titleLarge.let { style ->
+        maxValueFontScale?.let { maxScale ->
+            val fontScale = LocalDensity.current.fontScale
+            val cappedScale = minOf(fontScale, maxScale)
+            style.copy(
+                fontSize = (style.fontSize.value * cappedScale / fontScale).sp,
+                lineHeight = (style.lineHeight.value * cappedScale / fontScale).sp
+            )
+        } ?: style
+    }
+
     Card(
-        modifier = modifier,
+        modifier = modifier.fillMaxHeight(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -230,22 +248,28 @@ private fun StatisticsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                    style = valueStyle,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Surface(
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.requiredSize(36.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
@@ -254,12 +278,11 @@ private fun StatisticsCard(
                             imageVector = icon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.requiredSize(24.dp)
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = label,
                 modifier = Modifier.fillMaxWidth(),
@@ -353,11 +376,16 @@ private fun DifficultyBar(
             ) {
                 Text(
                     text = stringResource(label),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        lineHeight = MaterialTheme.typography.labelSmall.fontSize
+                    ),
+                    fontWeight = FontWeight.Bold,
                     color = color,
+                    modifier = Modifier.padding(horizontal = 12.dp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start
                 )
             }
         }
