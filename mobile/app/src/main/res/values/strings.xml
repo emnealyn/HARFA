@@ -84,7 +84,7 @@
     <string name="progress_hits">Correct steps</string>
     <string name="progress_misses">Mistakes</string>
     <string name="progress_accuracy">Accuracy</string>
-    <string name="progress_active_time">Active learning time</string>
+    <string name="progress_active_time">Learning time</string>
     <string name="progress_completed_songs_by_difficulty">Completed songs by difficulty</string>
     <string name="progress_accuracy_value">%1$d%%</string>
     <string name="title_song_details">Song</string>
