@@ -11,8 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.harpapp.R
@@ -29,6 +31,8 @@ fun DifficultyBadge(
         Difficulty.MEDIUM -> stringResource(R.string.difficulty_medium) to MaterialTheme.extendedColors.difficultyMedium
         Difficulty.HARD -> stringResource(R.string.difficulty_hard) to MaterialTheme.extendedColors.difficultyHard
     }
+    val fontScale = LocalDensity.current.fontScale
+    val badgeFontSize = (11f / maxOf(1f, fontScale)).sp
 
     Box(
         modifier = modifier
@@ -42,10 +46,16 @@ fun DifficultyBadge(
     ) {
         Text(
             text = difficultyText,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = badgeFontSize,
+                lineHeight = badgeFontSize
+            ),
             fontWeight = FontWeight.Bold,
             color = difficultyColor,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(horizontal = 12.dp),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
         )
     }
 }
