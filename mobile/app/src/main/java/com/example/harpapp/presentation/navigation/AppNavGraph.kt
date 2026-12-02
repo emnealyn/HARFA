@@ -280,7 +280,8 @@ fun AppNavGraph(
                     viewModel = songViewModel,
                     onNavigateToHarp = {
                         navigateToHarp(songId)
-                    }
+                    },
+                    onNavigateToBluetooth = ::navigateToBluetooth
                 )
             }
 
