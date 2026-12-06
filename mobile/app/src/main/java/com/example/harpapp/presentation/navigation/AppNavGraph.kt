@@ -316,7 +316,7 @@ fun AppNavGraph(
                         navigateToHarp(songId)
                     },
                     onNavigateToBluetooth = ::navigateToBluetooth,
-                    onNavigateToGuide = ::navigateToGuide
+                    onNavigateToGuide = ::navigateToGuide,
                     onNavigateToProgress = {
                         songViewModel.dismissLearningCompleteDialog()
                         navigateToTopLevel(Routes.PROGRESS)

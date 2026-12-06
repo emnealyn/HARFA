@@ -72,11 +72,11 @@ private val PLAYBACK_WAVEFORM_HEIGHTS = floatArrayOf(
 fun SongScreen(
     songId: String,
     viewModel: SongViewModel,
+    modifier: Modifier = Modifier,
     onNavigateToHarp: () -> Unit,
     onNavigateToBluetooth: () -> Unit = {},
-    onNavigateToGuide: () -> Unit = {}
-    onNavigateToProgress: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onNavigateToGuide: () -> Unit = {},
+    onNavigateToProgress: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState
     val isPlaying by viewModel.isPlaying
