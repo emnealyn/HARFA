@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -30,12 +31,25 @@ import com.example.harpapp.domain.model.HarpLayout
 import com.example.harpapp.domain.model.InstrumentState
 import com.example.harpapp.domain.model.OctaveShift
 import com.example.harpapp.domain.model.StringId
+import com.example.harpapp.presentation.ui.components.OctaveInfoButton
 import kotlin.math.roundToInt
 
 @Composable
-fun OctaveShiftSection(tuning: InstrumentState, targetShift: OctaveShift? = null) {
+fun OctaveShiftSection(
+    tuning: InstrumentState,
+    targetShift: OctaveShift? = null,
+    onLearnMore: () -> Unit = {}
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(stringResource(R.string.harp_octave_shift_title))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle(stringResource(R.string.harp_octave_shift_title))
+            OctaveInfoButton(
+                currentShift = tuning.octaveShift,
+                baseOctave = tuning.baseOctave,
+                onLearnMore = onLearnMore,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
         OctaveShiftSlider(
             current = tuning.octaveShift,
             baseOctave = tuning.baseOctave,
@@ -111,13 +125,7 @@ private fun OctaveShiftSlider(
             stops.forEach { shift ->
                 val active = shift == current
                 val isTarget = shift == targetShift && !active
-                val lowest = HarpLayout.basePitch(StringId.ALL.first(), baseOctave + shift.offset)
-                val highest = HarpLayout.basePitch(StringId.ALL.last(), baseOctave + shift.offset)
-                val range = stringResource(
-                    R.string.harp_range,
-                    "${lowest.name}${lowest.octave}",
-                    "${highest.name}${highest.octave}"
-                )
+                val range = octaveRangeText(shift, baseOctave)
                 Text(
                     text = if (isTarget) "→ $range" else range,
                     style = MaterialTheme.typography.titleSmall,
@@ -168,6 +176,17 @@ private fun AlignedToStop(
 }
 
 private val TargetShape = RoundedCornerShape(10.dp)
+
+@Composable
+internal fun octaveRangeText(shift: OctaveShift, baseOctave: Int): String {
+    val lowest = HarpLayout.basePitch(StringId.ALL.first(), baseOctave + shift.offset)
+    val highest = HarpLayout.basePitch(StringId.ALL.last(), baseOctave + shift.offset)
+    return stringResource(
+        R.string.harp_range,
+        "${lowest.name}${lowest.octave}",
+        "${highest.name}${highest.octave}"
+    )
+}
 
 internal fun octaveShiftLabel(shift: OctaveShift): String = when (shift) {
     OctaveShift.DOWN -> "−1"

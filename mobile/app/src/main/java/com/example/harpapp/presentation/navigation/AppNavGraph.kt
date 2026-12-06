@@ -23,18 +23,21 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.harpapp.R
 import com.example.harpapp.di.AppContainer
+import com.example.harpapp.presentation.ui.components.GuideFab
 import com.example.harpapp.presentation.ui.components.NavBar
 import com.example.harpapp.presentation.ui.components.TopBar
 import com.example.harpapp.presentation.ui.screens.BluetoothScreen
 import com.example.harpapp.presentation.ui.screens.HarpScreen
 import com.example.harpapp.presentation.ui.screens.HomeScreen
 import com.example.harpapp.presentation.ui.screens.InitializationErrorScreen
+import com.example.harpapp.presentation.ui.screens.GuideScreen
 import com.example.harpapp.presentation.ui.screens.LearningStatisticsScreen
 import com.example.harpapp.presentation.ui.screens.SettingsScreen
 import com.example.harpapp.presentation.ui.screens.SongEmptyScreen
 import com.example.harpapp.presentation.ui.screens.SongScreen
 import com.example.harpapp.initialization.AppInitializationState
 import com.example.harpapp.presentation.viewmodel.BluetoothViewModel
+import com.example.harpapp.presentation.viewmodel.GuideViewModel
 import com.example.harpapp.presentation.viewmodel.HarpViewModel
 import com.example.harpapp.presentation.viewmodel.HomeViewModel
 import com.example.harpapp.presentation.viewmodel.LearningStatisticsViewModel
@@ -72,6 +75,7 @@ fun AppNavGraph(
         currentRoute == Routes.PROGRESS -> Routes.PROGRESS
         currentRoute == Routes.SETTINGS -> Routes.SETTINGS
         currentRoute == Routes.BLUETOOTH -> Routes.BLUETOOTH
+        currentRoute == Routes.GUIDE -> Routes.GUIDE
         currentRoute == Routes.HARP_PATTERN -> Routes.HARP
         currentRoute == Routes.DEV_SIMULATOR -> Routes.DEV_SIMULATOR
         currentRoute?.startsWith("song/") == true -> Routes.SONG
@@ -96,6 +100,8 @@ fun AppNavGraph(
     val bluetoothViewModel: BluetoothViewModel =
         viewModel(factory = appContainer.bluetoothViewModelFactory)
     val songViewModel: SongViewModel = viewModel(factory = appContainer.songViewModelFactory)
+    val isLearningMode by songViewModel.isLearningMode
+    val showGuideButton by settingsViewModel.showGuideButton.collectAsState()
     val harpViewModel: HarpViewModel = viewModel(factory = appContainer.harpViewModelFactory)
     val learningStatisticsViewModel: LearningStatisticsViewModel =
         viewModel(factory = appContainer.learningStatisticsViewModelFactory)
@@ -165,6 +171,10 @@ fun AppNavGraph(
         navigateToSingleEntry(Routes.BLUETOOTH)
     }
 
+    fun navigateToGuide() {
+        navigateToSingleEntry(Routes.GUIDE)
+    }
+
     fun navigateToSimulator() {
         navigateToSingleEntry(Routes.DEV_SIMULATOR)
     }
@@ -205,6 +215,15 @@ fun AppNavGraph(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            val showGuideFab = showGuideButton &&
+                currentRoute != null &&
+                normalizedRoute in setOf(Routes.HOME, Routes.SONG, Routes.HARP, Routes.SETTINGS) &&
+                !(normalizedRoute == Routes.SONG && isLearningMode)
+            if (showGuideFab) {
+                GuideFab(onClick = ::navigateToGuide)
+            }
+        },
         topBar = {
             val title = when (normalizedRoute) {
                 Routes.HOME -> stringResource(R.string.app_name)
@@ -213,6 +232,7 @@ fun AppNavGraph(
                 Routes.BLUETOOTH -> stringResource(R.string.title_bluetooth)
                 Routes.HARP -> stringResource(R.string.title_harp)
                 Routes.SONG -> stringResource(R.string.title_song_details)
+                Routes.GUIDE -> stringResource(R.string.key_info_screen_title)
                 Routes.DEV_SIMULATOR -> "Symulator harfy" //to jest tylko w trybie debug więc nie dodawałam tego do string.xml
                 else -> stringResource(R.string.app_name)
             }
@@ -295,11 +315,12 @@ fun AppNavGraph(
                     onNavigateToHarp = {
                         navigateToHarp(songId)
                     },
+                    onNavigateToBluetooth = ::navigateToBluetooth,
+                    onNavigateToGuide = ::navigateToGuide,
                     onNavigateToProgress = {
                         songViewModel.dismissLearningCompleteDialog()
                         navigateToTopLevel(Routes.PROGRESS)
-                    },
-                    onNavigateToBluetooth = ::navigateToBluetooth
+                    }
                 )
             }
 
@@ -331,8 +352,15 @@ fun AppNavGraph(
                     onNavigateToBluetooth = ::navigateToBluetooth,
                     onBackToSong = {
                         targetSongId?.let(::navigateBackToSong)
-                    }
+                    },
+                    onNavigateToGuide = ::navigateToGuide
                 )
+            }
+
+            composable(Routes.GUIDE) {
+                val guideViewModel: GuideViewModel = viewModel(factory = appContainer.guideViewModelFactory)
+                val tunings by guideViewModel.tunings.collectAsState()
+                GuideScreen(tunings = tunings)
             }
 
             composable(Routes.BLUETOOTH) {

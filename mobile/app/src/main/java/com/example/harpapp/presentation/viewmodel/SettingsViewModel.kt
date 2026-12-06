@@ -25,6 +25,9 @@ class SettingsViewModel(
             AppCompatDelegate.getApplicationLocales().toLanguageTags().ifBlank { "en" }
         )
 
+    val showGuideButton: StateFlow<Boolean> = repository.showGuideButton
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     init {
         viewModelScope.launch {
             repository.language.collect { languageCode ->
@@ -41,6 +44,12 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
+        }
+    }
+
+    fun setShowGuideButton(show: Boolean) {
+        viewModelScope.launch {
+            repository.setShowGuideButton(show)
         }
     }
 

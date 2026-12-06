@@ -35,6 +35,7 @@ import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
 import com.example.harpapp.domain.usecase.SetFavoriteUseCase
 import com.example.harpapp.presentation.dev.DevTools
 import com.example.harpapp.presentation.viewmodel.BluetoothViewModelFactory
+import com.example.harpapp.presentation.viewmodel.GuideViewModelFactory
 import com.example.harpapp.presentation.viewmodel.HarpViewModelFactory
 import com.example.harpapp.presentation.viewmodel.HomeViewModelFactory
 import com.example.harpapp.presentation.viewmodel.LearningStatisticsViewModelFactory
@@ -100,6 +101,7 @@ class AppContainer(
     )
 
     val settingsViewModelFactory = SettingsViewModelFactory(settingsRepository)
+    val guideViewModelFactory = GuideViewModelFactory(getTuningsUseCase)
     lateinit var songViewModelFactory: SongViewModelFactory
         private set
     lateinit var bluetoothViewModelFactory: BluetoothViewModelFactory

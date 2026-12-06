@@ -70,4 +70,19 @@ class CatalogAssetTest {
             assertTrue("${song.title}: nie da sie zagrac przy ${song.tuningId}", playable)
         }
     }
+
+    @Test
+    fun `kazde strojenie ma informacje z dzwiekami zgodnymi z przelacznikami`() {
+        val suffix = mapOf(Accidental.FLAT to "b", Accidental.NATURAL to "", Accidental.SHARP to "#")
+        tunings.values.forEach { tuning ->
+            val info = tuning.info
+            assertNotNull("${tuning.id}: brak info", info)
+            val tonic = NoteName.valueOf(info!!.notes.first().take(1))
+            val expected = NoteName.entries.indices.map { step ->
+                val name = NoteName.entries[(tonic.ordinal + step) % NoteName.entries.size]
+                name.name + suffix.getValue(tuning.levers.getValue(name))
+            }
+            assertEquals(tuning.id, expected, info.notes)
+        }
+    }
 }

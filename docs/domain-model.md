@@ -159,7 +159,7 @@ Po połączeniu ekran ma dwie zakładki:
 
 ### 3.4 Strojenie utworu i analiza zgodności
 
-**`Tuning`** to nazwane ustawienie przełączników z katalogu `assets/tunings.json`: `id`, `name` (np. „G-dur”), `type` (`MAJOR`, `MINOR`, `MODAL`) i pozycje wszystkich 7 przełączników. Strojenie **nie zawiera oktawy**: transpozycja zależy od zakresu nut utworu i dobiera ją analiza. Katalog strojeń jest danymi tylko do odczytu, tak jak katalog utworów ([ADR 010](adr/010-catalog-versioning-and-user-state.md)). Wpis z nieznaną wartością albo bez kompletu przełączników jest pomijany (z ostrzeżeniem w logu).
+**`Tuning`** to nazwane ustawienie przełączników z katalogu `assets/tunings.json`: `id`, `name` (np. „G-dur”), `type` (`MAJOR`, `MINOR`, `MODAL`) i pozycje wszystkich 7 przełączników oraz opcjonalne `info` (`TuningInfo`): krótki opis tonacji po polsku i angielsku, 7 dźwięków skali od toniki i nazwa tonacji enharmonicznej, jeśli taka jest używana w praktyce (nie posiada podwójnych znaków chromatycznych). Niepełne `info` nie odrzuca wpisu, tylko jest pomijane. Strojenie **nie zawiera oktawy**: transpozycja zależy od zakresu nut utworu i dobiera ją analiza. Katalog strojeń jest danymi tylko do odczytu, tak jak katalog utworów ([ADR 010](adr/010-catalog-versioning-and-user-state.md)). Wpis z nieznaną wartością albo bez kompletu przełączników jest pomijany (z ostrzeżeniem w logu).
 
 Każdy utwór wskazuje swoje strojenie polem `Song.tuningId`. Na ekranie utworu jest ono pokazane jako „Tonacja: …” pod nagłówkiem „Tekst/Nuty”. Katalog gwarantuje (test `CatalogAssetTest`), że przy przełącznikach przypisanego strojenia i którejś oktawie `−1..+1` da się zagrać wszystkie nuty utworu.
 
