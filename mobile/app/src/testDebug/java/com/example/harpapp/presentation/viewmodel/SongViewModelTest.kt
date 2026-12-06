@@ -10,6 +10,8 @@ import com.example.harpapp.domain.model.HarpLayout
 import com.example.harpapp.domain.model.InstrumentCommand
 import com.example.harpapp.domain.model.InstrumentCommand.LessonResult
 import com.example.harpapp.domain.model.InstrumentState
+import com.example.harpapp.domain.model.LessonAttempt
+import com.example.harpapp.domain.model.LessonAttemptStatus
 import com.example.harpapp.domain.model.LessonStatus
 import com.example.harpapp.domain.model.LyricNote
 import com.example.harpapp.domain.model.NoteName
@@ -19,6 +21,7 @@ import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
 import com.example.harpapp.domain.model.TuningType
 import com.example.harpapp.domain.repository.AudioPlayer
+import com.example.harpapp.domain.repository.LearningStatisticsRepository
 import com.example.harpapp.domain.repository.SongRepository
 import com.example.harpapp.domain.repository.TuningRepository
 import com.example.harpapp.domain.usecase.AnalyzeTuningUseCase
@@ -27,6 +30,8 @@ import com.example.harpapp.domain.usecase.GetSongProgressUseCase
 import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.InstrumentLessonController
+import com.example.harpapp.domain.usecase.LessonAttemptClock
+import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
 import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +61,8 @@ class SongViewModelTest {
     private val harp = FakeInstrumentRepository()
     private lateinit var songs: Map<String, Song>
     private lateinit var songRepository: InMemorySongRepository
+    private lateinit var attemptRepository: InMemoryLearningStatisticsRepository
+    private lateinit var attemptClock: FakeLessonAttemptClock
     private lateinit var viewModel: SongViewModel
 
     @Before
@@ -67,7 +74,10 @@ class SongViewModelTest {
             song(TUNING_SONG_ID, "F#2", "G2").copy(tuningId = G_MAJOR.id)
         ).associateBy { it.id }
         songRepository = InMemorySongRepository(songs)
+        attemptRepository = InMemoryLearningStatisticsRepository()
+        attemptClock = FakeLessonAttemptClock()
         SilentAudioPlayer.releaseCalls = 0
+        SilentAudioPlayer.toggleCalls = 0
         SilentAudioPlayer.lastSeekPositionMs = null
         SilentAudioPlayer.playbackStateMutable.value = AudioPlaybackState.Idle
         SilentAudioPlayer.playbackProgressMutable.value = AudioPlaybackProgress.EMPTY
@@ -85,6 +95,8 @@ class SongViewModelTest {
             configurationKnown = harp.configurationKnown,
             getSongTuningUseCase = GetSongTuningUseCase(InMemoryTuningRepository),
             analyzeTuningUseCase = AnalyzeTuningUseCase(),
+            saveLessonAttemptUseCase = SaveLessonAttemptUseCase(attemptRepository),
+            lessonAttemptClock = attemptClock,
             logError = { _, _ -> }
         )
     }
@@ -207,6 +219,37 @@ class SongViewModelTest {
     }
 
     @Test
+    fun referenceTrackCanPlayAndSeekDuringLessonWithoutChangingCounters() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+
+        viewModel.togglePlayPause()
+        assertEquals(1, SilentAudioPlayer.toggleCalls)
+        assertTrue(viewModel.seekTo(1_000L))
+
+        val progress = viewModel.progress.value
+        assertEquals(0, progress?.hits)
+        assertEquals(0, progress?.misses)
+    }
+
+    @Test
+    fun referenceTrackTimeIsExcludedFromActiveDuration() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        attemptClock.advance(1_000)
+
+        SilentAudioPlayer.playbackStateMutable.value =
+            AudioPlaybackState.Playing("midi/test.mid")
+        attemptClock.advance(5_000)
+        SilentAudioPlayer.playbackStateMutable.value =
+            AudioPlaybackState.Paused("midi/test.mid")
+        attemptClock.advance(2_000)
+
+        viewModel.endSession()
+        advanceUntilIdle()
+
+        assertEquals(3_000L, attemptRepository.attempts.values.single().activeDurationMs)
+    }
+
+    @Test
     fun endingSongSessionPausesLessonAndReleasesPlayer() = runTest(dispatcher) {
         harp.reconnect()
         viewModel.startSession(LESSON_SONG_ID)
@@ -262,7 +305,8 @@ class SongViewModelTest {
         artist = "Test",
         difficulty = Difficulty.EASY,
         duration = "0:10",
-        lyricsWithNotes = notes.map { LyricNote("la", it) }
+        lyricsWithNotes = notes.map { LyricNote("la", it) },
+        midiFilePath = "midi/test.mid"
     )
 
     private suspend fun startLessonOnConnectedHarp() {
@@ -300,6 +344,80 @@ class SongViewModelTest {
                 InstrumentCommand.EndLesson
             ),
             harp.sentCommands
+        )
+    }
+
+    @Test
+    fun completedLessonIsSavedAsAttempt() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+
+        attemptClock.advance(1_000)
+        harp.pluck(9)
+        attemptClock.advance(500)
+        harp.pluck(2)
+        attemptClock.advance(250)
+        harp.pluck(4)
+        advanceUntilIdle()
+
+        val attempt = attemptRepository.attempts.values.single()
+        assertEquals(LessonAttemptStatus.COMPLETED, attempt.status)
+        assertEquals(2, attempt.hits)
+        assertEquals(1, attempt.misses)
+        assertEquals(1_750L, attempt.activeDurationMs)
+        assertNotNull(attempt.completedAt)
+    }
+
+    @Test
+    fun pausedTimeIsExcludedFromSavedAttemptDuration() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+
+        attemptClock.advance(1_000)
+        viewModel.toggleLessonPause()
+        attemptClock.advance(5_000)
+        viewModel.toggleLessonPause()
+        attemptClock.advance(2_000)
+        viewModel.endSession()
+        advanceUntilIdle()
+
+        val attempt = attemptRepository.attempts.values.single()
+        assertEquals(LessonAttemptStatus.PAUSED, attempt.status)
+        assertEquals(3_000L, attempt.activeDurationMs)
+    }
+
+    @Test
+    fun connectionLossPausesAttemptAndReconnectResumesActiveDuration() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+
+        attemptClock.advance(1_000)
+        harp.simulateConnectionLoss()
+        attemptClock.advance(5_000)
+        harp.reconnect()
+        attemptClock.advance(2_000)
+        viewModel.endSession()
+        advanceUntilIdle()
+
+        val attempt = attemptRepository.attempts.values.single()
+        assertEquals(LessonAttemptStatus.PAUSED, attempt.status)
+        assertEquals(3_000L, attempt.activeDurationMs)
+    }
+
+    @Test
+    fun restartingLessonAbandonsPreviousAttempt() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+
+        attemptClock.advance(500)
+        viewModel.restartLearning()
+        advanceUntilIdle()
+
+        val attempts = attemptRepository.attempts.values.toList()
+        assertEquals(2, attempts.size)
+        assertEquals(
+            LessonAttemptStatus.ABANDONED,
+            attempts.first { it.status == LessonAttemptStatus.ABANDONED }.status
+        )
+        assertEquals(
+            LessonAttemptStatus.IN_PROGRESS,
+            attempts.first { it.status == LessonAttemptStatus.IN_PROGRESS }.status
         )
     }
 
@@ -724,6 +842,20 @@ class SongViewModelTest {
     }
 
     @Test
+    fun connectionTransitionAwayFromConnectedPausesActiveLesson() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        attemptClock.advance(1_000)
+
+        harp.simulateConnectionState(ConnectionState.DISCONNECTING)
+        attemptClock.advance(5_000)
+        viewModel.endSession()
+        advanceUntilIdle()
+
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(1_000L, attemptRepository.attempts.values.single().activeDurationMs)
+    }
+
+    @Test
     fun lessonStartedWithoutConnectionWaitsForHarp() = runTest(dispatcher) {
         viewModel.loadSong(LESSON_SONG_ID)
 
@@ -901,8 +1033,24 @@ class SongViewModelTest {
         }
     }
 
+    private class InMemoryLearningStatisticsRepository : LearningStatisticsRepository {
+        val attempts = mutableMapOf<String, LessonAttempt>()
+
+        override suspend fun getAttempt(attemptId: String): LessonAttempt? = attempts[attemptId]
+
+        override fun observeAttempts(): Flow<List<LessonAttempt>> = flowOf(attempts.values.toList())
+
+        override fun observeAttemptsForSong(songId: String): Flow<List<LessonAttempt>> =
+            flowOf(attempts.values.filter { it.songId == songId })
+
+        override suspend fun saveAttempt(attempt: LessonAttempt) {
+            attempts[attempt.id] = attempt
+        }
+    }
+
     private object SilentAudioPlayer : AudioPlayer {
         var releaseCalls = 0
+        var toggleCalls = 0
         var lastSeekPositionMs: Long? = null
         val playbackStateMutable = MutableStateFlow<AudioPlaybackState>(
             AudioPlaybackState.Idle
@@ -911,7 +1059,10 @@ class SongViewModelTest {
         override val playbackState: StateFlow<AudioPlaybackState> = playbackStateMutable
         override val playbackProgress: StateFlow<AudioPlaybackProgress> = playbackProgressMutable
 
-        override fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean = false
+        override fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean {
+            toggleCalls++
+            return false
+        }
         override fun seekTo(positionMs: Long): Boolean {
             lastSeekPositionMs = positionMs
             val current = playbackProgressMutable.value
@@ -928,6 +1079,20 @@ class SongViewModelTest {
             releaseCalls++
             playbackStateMutable.value = AudioPlaybackState.Idle
             playbackProgressMutable.value = AudioPlaybackProgress.EMPTY
+        }
+    }
+
+    private class FakeLessonAttemptClock(
+        private var wallTimeMs: Long = 1_000L,
+        private var elapsedRealtimeMs: Long = 0L
+    ) : LessonAttemptClock {
+        override fun currentTimeMillis(): Long = wallTimeMs
+
+        override fun elapsedRealtimeMillis(): Long = elapsedRealtimeMs
+
+        fun advance(durationMs: Long) {
+            wallTimeMs += durationMs
+            elapsedRealtimeMs += durationMs
         }
     }
 

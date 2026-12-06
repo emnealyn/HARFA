@@ -73,9 +73,10 @@ fun SongScreen(
     songId: String,
     viewModel: SongViewModel,
     onNavigateToHarp: () -> Unit,
-    modifier: Modifier = Modifier,
     onNavigateToBluetooth: () -> Unit = {},
     onNavigateToGuide: () -> Unit = {}
+    onNavigateToProgress: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState
     val isPlaying by viewModel.isPlaying
@@ -120,12 +121,12 @@ fun SongScreen(
             currentNoteIndex = if (isLearningMode) currentNoteIndex else -1,
             learningComplete = learningComplete,
             onDismissDialog = { viewModel.dismissLearningCompleteDialog() },
+            onNavigateToProgress = onNavigateToProgress,
             lessonIssues = lessonIssues,
             onDismissLessonIssues = { viewModel.dismissLessonIssues() },
             isLessonPaused = isLessonPaused,
             canToggleLessonPause = canToggleLessonPause,
             onLessonPauseClick = { viewModel.toggleLessonPause() },
-            onPlayAgainClick = { viewModel.restartLearning() },
             onEndLearningConfirm = { viewModel.endLearning() },
             isPausedByConnection = isPausedByConnection,
             songTuning = songTuning,
@@ -453,7 +454,7 @@ fun SongContent(
     isLessonPaused: Boolean = false,
     canToggleLessonPause: Boolean = false,
     onLessonPauseClick: () -> Unit = {},
-    onPlayAgainClick: () -> Unit = {},
+    onNavigateToProgress: () -> Unit = {},
     onEndLearningConfirm: () -> Unit = {},
     isPausedByConnection: Boolean = false,
     songTuning: Tuning? = null,
@@ -696,7 +697,10 @@ fun SongContent(
         }
 
     if (learningComplete) {
-        CompletedSongDialog(onDismiss = onDismissDialog, onPlayAgain = onPlayAgainClick)
+        CompletedSongDialog(
+            onDismiss = onDismissDialog,
+            onViewProgress = onNavigateToProgress
+        )
     }
 
     if (showConnectionLostDialog && isPausedByConnection) {

@@ -13,6 +13,7 @@ import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.InstrumentLessonController
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
+import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
 import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
 import kotlinx.coroutines.flow.Flow
 
@@ -29,7 +30,8 @@ class SongViewModelFactory(
     private val instrumentState: Flow<InstrumentState>,
     private val configurationKnown: Flow<Boolean>,
     private val getSongTuningUseCase: GetSongTuningUseCase,
-    private val analyzeTuningUseCase: AnalyzeTuningUseCase
+    private val analyzeTuningUseCase: AnalyzeTuningUseCase,
+    private val saveLessonAttemptUseCase: SaveLessonAttemptUseCase
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(SongViewModel::class.java)) {
@@ -47,7 +49,8 @@ class SongViewModelFactory(
                 instrumentState = instrumentState,
                 configurationKnown = configurationKnown,
                 getSongTuningUseCase = getSongTuningUseCase,
-                analyzeTuningUseCase = analyzeTuningUseCase
+                analyzeTuningUseCase = analyzeTuningUseCase,
+                saveLessonAttemptUseCase = saveLessonAttemptUseCase
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

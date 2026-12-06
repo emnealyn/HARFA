@@ -2,6 +2,7 @@ package com.example.harpapp.presentation.navigation
 
 object Routes {
     const val HOME = "home"
+    const val PROGRESS = "progress"
     const val SETTINGS = "settings"
     const val SONG = "song"
     const val SONG_PATTERN = "song/{songId}"

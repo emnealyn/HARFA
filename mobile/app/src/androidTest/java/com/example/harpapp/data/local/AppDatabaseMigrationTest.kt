@@ -31,7 +31,7 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate14To17_preservesFavoriteSongs() {
+    fun migrate14To18_preservesFavoriteSongs() {
         createLegacyDatabase(14) {
             execSQL(
                 """
@@ -46,7 +46,10 @@ class AppDatabaseMigrationTest {
             execSQL("INSERT INTO songs(id, isFavorite) VALUES (2, 0)")
         }
 
-        val migratedDatabase = openMigratedDatabase(AppDatabase.MIGRATION_14_17)
+        val migratedDatabase = openMigratedDatabase(
+            AppDatabase.MIGRATION_14_17,
+            AppDatabase.MIGRATION_17_18
+        )
 
         try {
             migratedDatabase.openHelper.writableDatabase.query(
@@ -62,7 +65,7 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate15To17_preservesFavoriteSongs() {
+    fun migrate15To18_preservesFavoriteSongs() {
         createLegacyDatabase(15) {
             execSQL(
                 """
@@ -77,7 +80,10 @@ class AppDatabaseMigrationTest {
             execSQL("INSERT INTO songs(id, isFavorite) VALUES ('song-b', 0)")
         }
 
-        val migratedDatabase = openMigratedDatabase(AppDatabase.MIGRATION_15_17)
+        val migratedDatabase = openMigratedDatabase(
+            AppDatabase.MIGRATION_15_17,
+            AppDatabase.MIGRATION_17_18
+        )
 
         try {
             migratedDatabase.openHelper.writableDatabase.query(
@@ -93,7 +99,7 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate16To17_addsLessonFingerprintWithoutLosingProgress() {
+    fun migrate16To18_addsLessonFingerprintWithoutLosingProgress() {
         createLegacyDatabase(16) {
             execSQL(
                 """
@@ -126,7 +132,10 @@ class AppDatabaseMigrationTest {
             )
         }
 
-        val migratedDatabase = openMigratedDatabase(AppDatabase.MIGRATION_16_17)
+        val migratedDatabase = openMigratedDatabase(
+            AppDatabase.MIGRATION_16_17,
+            AppDatabase.MIGRATION_17_18
+        )
 
         try {
             migratedDatabase.openHelper.writableDatabase.query(
@@ -142,6 +151,74 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, cursor.getInt(2))
                 assertEquals("IN_PROGRESS", cursor.getString(3))
                 assertEquals("", cursor.getString(4))
+            }
+        } finally {
+            migratedDatabase.close()
+        }
+    }
+
+    @Test
+    fun migrate17To18_createsLessonAttemptsWithoutLosingProgress() {
+        createLegacyDatabase(17) {
+            execSQL(
+                """
+                CREATE TABLE favorite_songs (
+                    songId TEXT NOT NULL,
+                    addedAt INTEGER NOT NULL,
+                    PRIMARY KEY(songId)
+                )
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                CREATE TABLE song_progress (
+                    songId TEXT NOT NULL,
+                    currentIndex INTEGER NOT NULL,
+                    hits INTEGER NOT NULL,
+                    misses INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    updatedAt INTEGER NOT NULL,
+                    lessonFingerprint TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY(songId)
+                )
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO song_progress(
+                    songId, currentIndex, hits, misses, status, updatedAt, lessonFingerprint
+                ) VALUES ('song-a', 2, 3, 1, 'PAUSED', 1234, 'fingerprint')
+                """.trimIndent()
+            )
+        }
+
+        val migratedDatabase = openMigratedDatabase(AppDatabase.MIGRATION_17_18)
+
+        try {
+            migratedDatabase.openHelper.writableDatabase.query(
+                """
+                SELECT currentIndex, hits, misses, status, lessonFingerprint
+                FROM song_progress
+                WHERE songId = 'song-a'
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(2, cursor.getInt(0))
+                assertEquals(3, cursor.getInt(1))
+                assertEquals(1, cursor.getInt(2))
+                assertEquals("PAUSED", cursor.getString(3))
+                assertEquals("fingerprint", cursor.getString(4))
+            }
+
+            migratedDatabase.openHelper.writableDatabase.query(
+                """
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table' AND name = 'lesson_attempts'
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("lesson_attempts", cursor.getString(0))
             }
         } finally {
             migratedDatabase.close()

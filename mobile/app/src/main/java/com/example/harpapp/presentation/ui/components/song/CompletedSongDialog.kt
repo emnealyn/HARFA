@@ -10,7 +10,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.example.harpapp.R
 
 @Composable
-fun CompletedSongDialog(onDismiss: () -> Unit, onPlayAgain: () -> Unit) {
+fun CompletedSongDialog(onDismiss: () -> Unit, onViewProgress: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -27,8 +27,8 @@ fun CompletedSongDialog(onDismiss: () -> Unit, onPlayAgain: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(onClick = onPlayAgain) {
-                Text(stringResource(R.string.play_again))
+            TextButton(onClick = onViewProgress) {
+                Text(stringResource(R.string.view_progress))
             }
         }
     )
@@ -37,5 +37,5 @@ fun CompletedSongDialog(onDismiss: () -> Unit, onPlayAgain: () -> Unit) {
 @Preview
 @Composable
 fun CompletedSongDialogPreview() {
-    CompletedSongDialog(onDismiss = {}, onPlayAgain = {})
+    CompletedSongDialog(onDismiss = {}, onViewProgress = {})
 }

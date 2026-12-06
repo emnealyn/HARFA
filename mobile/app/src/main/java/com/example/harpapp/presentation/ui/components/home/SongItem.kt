@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +38,8 @@ fun SongItem(
     onFavoriteClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val largeFont = LocalDensity.current.fontScale >= 1.3f
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -93,32 +96,77 @@ fun SongItem(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                DifficultyBadge(difficulty = song.difficulty)
+                if (!largeFont) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    DifficultyBadge(difficulty = song.difficulty)
+                }
             }
 
-            IconButton(
-                onClick = onFavoriteClick,
-                modifier = Modifier
-                    .size(48.dp)
-                    .padding(end = 24.dp)
-
-            ) {
-                Icon(
-                    imageVector = if (song.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = "Favorite",
-                    tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
+            if (largeFont) {
+                Column(
+                    modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    FavoriteButton(song = song, onFavoriteClick = onFavoriteClick)
+                    DifficultyBadge(difficulty = song.difficulty)
+                }
+            } else {
+                FavoriteButton(song = song, onFavoriteClick = onFavoriteClick)
             }
         }
+    }
+}
+
+@Composable
+private fun FavoriteButton(
+    song: Song,
+    onFavoriteClick: () -> Unit
+) {
+    IconButton(
+        onClick = onFavoriteClick,
+        modifier = Modifier
+            .size(48.dp)
+            .padding(end = 24.dp)
+    ) {
+        Icon(
+            imageVector = if (song.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = "Favorite",
+            tint = if (song.isFavorite) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
 fun SongItemPreview() {
+    HARPAppTheme {
+        val testSong = Song(
+            id = "1",
+            title = "Wildest Dreams",
+            artist = "Taylor Swift",
+            difficulty = Difficulty.MEDIUM,
+            duration = "2:55",
+            lyricsWithNotes = listOf(
+                LyricNote("I", "G4"),
+                LyricNote("wan-", "G4"),
+            )
+        )
+        SongItem(
+            song = testSong,
+            onFavoriteClick = {}
+        )
+    }
+}
+
+@Preview(name = "Song item large font", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun SongItemLargeFontPreview() {
     HARPAppTheme {
         val testSong = Song(
             id = "1",

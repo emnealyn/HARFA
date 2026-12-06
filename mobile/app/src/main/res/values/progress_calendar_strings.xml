@@ -1,0 +1,6 @@
+<resources>
+    <string name="progress_calendar_completed_lessons_this_week">Completed lessons this week</string>
+    <string name="progress_calendar_previous_month">Previous month</string>
+    <string name="progress_calendar_next_month">Next month</string>
+    <string name="progress_calendar_close">Close calendar</string>
+</resources>
