@@ -1,6 +1,6 @@
 # ADR 007: Wersjonowany dwukierunkowy protokół komunikacji BLE
 
-* **Stan:** Przyjęty, uzupełniony przez [ADR 010](010-ble-session-id-and-pause.md) (protokół 2.0: identyfikator sesji w nagłówku, `LESSON_PAUSE`)
+* **Stan:** Przyjęty, uzupełniony przez [ADR 010](010-ble-session-id-and-pause.md) (protokół 2.0: identyfikator sesji w nagłówku, `LESSON_PAUSE`) i [ADR 015](015-ble-pairing-and-att-confirmations.md) (protokół 3.0: parowanie, potwierdzenia przez ATT zamiast `ACK`)
 * **Data:** 2026-11-03
 * **Osoby decyzyjne:** Emilia Bonk
 

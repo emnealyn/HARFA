@@ -1,8 +1,8 @@
 # Protokół komunikacji BLE: Harfa ↔ Aplikacja mobilna
 
-* **Wersja protokołu:** 2.0
-* **Data:** 2026-11-12
-* **Powiązane dokumenty:** [ADR 007](../adr/007-ble-protocol.md), [ADR 010](../adr/010-ble-session-id-and-pause.md), [Mapowanie strun](../note-mapping.md), [Specyfikacja techniczna](../specification.md)
+* **Wersja protokołu:** 3.0
+* **Data:** 2026-12-07
+* **Powiązane dokumenty:** [ADR 007](../adr/007-ble-protocol.md), [ADR 010](../adr/010-ble-session-id-and-pause.md), [ADR 015](../adr/015-ble-pairing-and-att-confirmations.md), [Mapowanie strun](../note-mapping.md), [Specyfikacja techniczna](../specification.md)
 
 Dokument definiuje kontrakt komunikacyjny pomiędzy harfą (firmware STM32WB55) a aplikacją mobilną. Opis jest **niezależny od implementacji**: nie zakłada języka programowania, biblioteki BLE ani konkretnego mikrokontrolera. Obie strony implementują protokół wyłącznie na podstawie tego dokumentu oraz pliku wektorów testowych (sekcja 10).
 
@@ -14,6 +14,8 @@ Terminologia:
 - **Ramka** – pojedyncza wiadomość protokołu.
 - **Komenda** – ramka wysyłana przez aplikację do harfy.
 - **Zdarzenie** – ramka wysyłana przez harfę do aplikacji.
+- **Write Request** / **Write Response** – żądanie zapisu ATT (`0x12`) i odpowiedź potwierdzająca (`0x13`).
+- **Błąd ATT** – odpowiedź ATT Error Response (`0x01`) na Write Request, z jednobajtowym kodem błędu.
 
 ---
 
@@ -23,15 +25,15 @@ Terminologia:
 
 Harfa udostępnia jedną dedykowaną usługę GATT z dwiema charakterystykami:
 
-| Element | UUID | Właściwości | Kierunek |
-| :--- | :--- | :--- | :--- |
-| Usługa **HARFA** | `3CFB0001-6F66-44DE-A34A-0BCE651D326C` | – | – |
-| Charakterystyka **RX** | `3CFB0002-6F66-44DE-A34A-0BCE651D326C` | Write, Write Without Response | Aplikacja → Harfa |
-| Charakterystyka **TX** | `3CFB0003-6F66-44DE-A34A-0BCE651D326C` | Notify | Harfa → Aplikacja |
+| Element | UUID | Właściwości | Uprawnienia | Kierunek |
+| :--- | :--- | :--- | :--- | :--- |
+| Usługa **HARFA** | `3CFB0001-6F66-44DE-A34A-0BCE651D326C` | – | – | – |
+| Charakterystyka **RX** | `3CFB0002-6F66-44DE-A34A-0BCE651D326C` | Write | zapis: szyfrowane łącze | Aplikacja → Harfa |
+| Charakterystyka **TX** | `3CFB0003-6F66-44DE-A34A-0BCE651D326C` | Notify | zapis CCCD: szyfrowane łącze | Harfa → Aplikacja |
 
-- Każdy zapis do RX oraz każda notyfikacja z TX zawiera **dokładnie jedną ramkę**. Ramki nie są dzielone ani łączone.
-- Aplikacja **MUSI** włączyć notyfikacje (zapis do deskryptora CCCD charakterystyki TX) przed wysłaniem pierwszej komendy.
-- Aplikacja **POWINNA** używać `Write Without Response` – potwierdzenie wykonania zapewnia warstwa protokołu (sekcja 5).
+- Każdy zapis do RX oraz każda notyfikacja z TX zawiera **dokładnie jedną ramkę**. Ramki nie są dzielone ani łączone. Maksymalna długość wartości RX wynosi 20 bajtów.
+- Aplikacja **MUSI** włączyć notyfikacje (zapis do deskryptora CCCD charakterystyki TX) w każdym połączeniu przed wysłaniem pierwszej komendy. **NIE MOŻE** polegać na tym, że harfa zapamiętała stan CCCD z poprzedniego połączenia.
+- Aplikacja **MUSI** zapisywać RX wyłącznie przez Write Request (na Androidzie `WRITE_TYPE_DEFAULT`). Harfa **NIE MOŻE** deklarować właściwości *Write Without Response*. Odpowiedź na Write Request niesie wynik wykonania komendy (sekcja 5.2).
 - Bateria, wersja firmware i możliwości instrumentu są przesyłane wiadomościami protokołu. Harfa nie udostępnia standardowych usług Battery Service ani Device Information Service.
 
 ### 1.2 Identyfikacja urządzenia (advertising)
@@ -50,7 +52,15 @@ Aplikacja **NIE MOŻE** identyfikować harfy po adresie MAC.
 
 ### 1.4 Bezpieczeństwo
 
-Wersja 2.0 nie wymaga parowania ani bondingu. Połączenie jest nieszyfrowane. Wprowadzenie bondingu (np. *Just Works*) wymaga nowej wersji protokołu (sekcja 7).
+Decyzja i rozważane alternatywy: [ADR 015](../adr/015-ble-pairing-and-att-confirmations.md).
+
+- **Parowanie:** LE Secure Connections, metoda **Just Works** (IO capability harfy: `NoInputNoOutput`), z **bondingiem**, klucz szyfrujący 16 B. Harfa **MUSI** odrzucać parowanie LE legacy (tryb Secure Connections Only).
+- **Szyfrowanie:** zapis na RX i zapis deskryptora CCCD charakterystyki TX wymagają szyfrowanego łącza. Nie jest wymagana ochrona MITM. Próbę dostępu bez szyfrowania stos harfy odrzuca błędem ATT `0x05` (Insufficient Authentication) lub `0x0F` (Insufficient Encryption), a harfa nie przetwarza ramki.
+- Aplikacja **POWINNA** jawnie rozpocząć bonding (na Androidzie `createBond()`) zaraz po połączeniu z niesparowaną harfą, przed wykrywaniem usług, zamiast polegać na automatycznym parowaniu po błędzie `0x05`/`0x0F`. Ze sparowaną harfą łącze jest szyfrowane zapamiętanymi kluczami bez udziału użytkownika.
+- Just Works nie chroni przed atakiem MITM w chwili parowania. Użytkownik potwierdza parowanie w systemowym oknie telefonu.
+- **Kiedy harfa przyjmuje parowanie:** zawsze, gdy nie ma aktywnego połączenia. Ograniczenie parowania do chwili po wciśnięciu przycisku jest odłożone do rewizji sprzętu (ADR 015).
+- **Bondy:** harfa **MUSI** przechowywać co najmniej 4 bondy. Gdy lista jest pełna, przed nowym parowaniem **MUSI** usunąć bond najdawniej używany.
+- **Utracony bond:** jeśli jedna strona straciła klucze (np. harfa usunęła najstarszy bond), szyfrowanie zapamiętanymi kluczami się nie powiedzie. Aplikacja **POWINNA** wtedy rozłączyć się i poprosić użytkownika o usunięcie harfy z ustawień Bluetooth telefonu i ponowne sparowanie.
 
 ---
 
@@ -67,7 +77,7 @@ Wersja 2.0 nie wymaga parowania ani bondingu. Połączenie jest nieszyfrowane. W
 
 | Pole | Typ | Opis |
 | :--- | :--- | :--- |
-| `ver` | u8 | Wersja **główna** (major) protokołu. Dla wersji 2.x: `0x02`. |
+| `ver` | u8 | Wersja **główna** (major) protokołu. Dla wersji 3.x: `0x03`. |
 | `type` | u8 | Typ wiadomości (sekcja 3). |
 | `seq` | u8 | Numer sekwencyjny nadawcy (sekcja 5.1). |
 | `sid` | u8 | Identyfikator sesji (sekcja 8.1). `0x00` = brak sesji. |
@@ -81,7 +91,7 @@ Wersja 2.0 nie wymaga parowania ani bondingu. Połączenie jest nieszyfrowane. W
 - Maksymalna długość ramki: 5 bajtów nagłówka + 15 bajtów payloadu = **20 bajtów**.
 - Długość ramki **MUSI** wynosić dokładnie `5 + len`. Ramka o innej długości jest niepoprawna (`MALFORMED`).
 - Pola zarezerwowane i niezdefiniowane bity **MUSZĄ** być wysyłane jako `0` i **MUSZĄ** być ignorowane przy odbiorze.
-- Na diagramach ramki zapisywane są jako ciąg bajtów szesnastkowych, np. `02 20 03 01 04 05 2D E8 03`.
+- Na diagramach ramki zapisywane są jako ciąg bajtów szesnastkowych, np. `03 20 03 01 04 05 2D E8 03`.
 
 ---
 
@@ -92,33 +102,46 @@ Wersja 2.0 nie wymaga parowania ani bondingu. Połączenie jest nieszyfrowane. W
 | Zakres | Kategoria | Kierunek |
 | :--- | :--- | :--- |
 | `0x00–0x0F` | Sesja i handshake | oba |
-| `0x10–0x1F` | System: potwierdzenia, błędy, bateria | Harfa → Aplikacja |
+| `0x10–0x1F` | System: błędy, bateria | Harfa → Aplikacja |
 | `0x20–0x2F` | Zdarzenia instrumentu | Harfa → Aplikacja |
 | `0x30–0x3F` | Komendy LED i lekcji | Aplikacja → Harfa |
 | `0x40–0xFF` | Zarezerwowane na przyszłe wersje | – |
 
-### 3.2 Zestawienie (wersja 2.0)
+### 3.2 Zestawienie (wersja 3.0)
 
-| `type` | Nazwa | Kierunek | `len` (min.) | Odpowiedź |
-| :---: | :--- | :--- | :---: | :--- |
-| `0x01` | `HELLO` | A → H | 2 | `DEVICE_INFO` albo `ERROR` |
-| `0x02` | `DEVICE_INFO` | H → A | 13 | – |
-| `0x03` | `STATE_REQUEST` | A → H | 1 | `ACK`, następnie ramki stanu |
-| `0x10` | `ACK` | H → A | 2 | – |
-| `0x11` | `ERROR` | H → A | 3 | – |
-| `0x12` | `BATTERY_STATE` | H → A | 4 | – |
-| `0x20` | `STRING_EVENT` | H → A | 4 | – |
-| `0x21` | `CONFIG_STATE` | H → A | 9 | – |
-| `0x30` | `LED_SET` | A → H | 3 | `ACK` |
-| `0x31` | `LESSON_START` | A → H | 2 | `ACK` |
-| `0x32` | `LESSON_STEP` | A → H | 4 | `ACK` |
-| `0x33` | `LESSON_RESULT` | A → H | 1 | `ACK` |
-| `0x34` | `LESSON_END` | A → H | 0 | `ACK` |
-| `0x35` | `LESSON_PAUSE` | A → H | 1 | `ACK` |
+Komendy (A → H) są potwierdzane odpowiedzią ATT na Write Request (sekcja 5.2). Zdarzenia (H → A) są wysyłane notyfikacją i nie są potwierdzane.
+
+| `type` | Nazwa | Kierunek | `len` (min.) | Odpowiedź ATT | Ramki wysyłane po odpowiedzi |
+| :---: | :--- | :--- | :---: | :--- | :--- |
+| `0x01` | `HELLO` | A → H | 2 | Write Response albo błąd ATT | `DEVICE_INFO`, `CONFIG_STATE`, `BATTERY_STATE` |
+| `0x02` | `DEVICE_INFO` | H → A | 13 | – | – |
+| `0x03` | `STATE_REQUEST` | A → H | 1 | Write Response albo błąd ATT | żądane ramki stanu |
+| `0x10` | ~~`ACK`~~ | – | – | **wycofany w 3.0** (sekcja 3.3) | – |
+| `0x11` | `ERROR` | H → A | 3 | – | – |
+| `0x12` | `BATTERY_STATE` | H → A | 4 | – | – |
+| `0x20` | `STRING_EVENT` | H → A | 4 | – | – |
+| `0x21` | `CONFIG_STATE` | H → A | 9 | – | – |
+| `0x30` | `LED_SET` | A → H | 3 | Write Response albo błąd ATT | – |
+| `0x31` | `LESSON_START` | A → H | 2 | Write Response albo błąd ATT | – |
+| `0x32` | `LESSON_STEP` | A → H | 4 | Write Response albo błąd ATT | – |
+| `0x33` | `LESSON_RESULT` | A → H | 1 | Write Response albo błąd ATT | – |
+| `0x34` | `LESSON_END` | A → H | 0 | Write Response albo błąd ATT | – |
+| `0x35` | `LESSON_PAUSE` | A → H | 1 | Write Response albo błąd ATT | – |
+
+### 3.3 Wycofane typy
+
+| `type` | Nazwa | Wycofany w | Zastąpiony przez |
+| :---: | :--- | :---: | :--- |
+| `0x10` | `ACK` | 3.0 | Write Response / błąd ATT na Write Request (sekcja 5.2, [ADR 015](../adr/015-ble-pairing-and-att-confirmations.md)) |
+
+- Kod wycofanego typu jest **zarezerwowany na stałe** i **NIE MOŻE** zostać użyty ponownie, także w przyszłych wersjach major.
+- Harfa 3.0 **NIE MOŻE** wysyłać `ACK`. Dekoder 3.0 traktuje `0x10` jak każdy nieznany typ (`UNKNOWN_TYPE`), więc aplikacja ignoruje taką ramkę (sekcja 7).
 
 ---
 
 ## 4. Definicje wiadomości
+
+Statusy wymienione przy komendach (`OK`, `NOT_READY`, `INVALID_ARGUMENT` …) harfa przekazuje odpowiedzią ATT na Write Request (sekcje 5.2 i 6.3).
 
 ### 4.1 `HELLO` (`0x01`, Aplikacja → Harfa)
 
@@ -131,11 +154,11 @@ Rozpoczyna sesję. Aplikacja wysyła ją jako pierwszą ramkę po włączeniu no
 
 Bajt `ver` (offset 0 nagłówka) jest **zamrożony we wszystkich wersjach protokołu**, aby każda strona mogła rozpoznać niezgodność wersji. Od wersji 2.0 zamrożony jest również pozostały format nagłówka oraz dwóch pierwszych bajtów payloadu `HELLO`.
 
-Przykład (protokół 2.0, `seq = 0`, `sid = 1`): `02 01 00 01 02 02 00`
+Przykład (protokół 3.0, `seq = 0`, `sid = 1`): `03 01 00 01 02 03 00`
 
 ### 4.2 `DEVICE_INFO` (`0x02`, Harfa → Aplikacja)
 
-Odpowiedź na poprawny `HELLO`. Identyfikuje firmware oraz możliwości instrumentu.
+Wysyłany po Write Response na poprawny `HELLO`. Identyfikuje firmware oraz możliwości instrumentu.
 
 | Offset | Pole | Typ | Opis |
 | :---: | :--- | :--- | :--- |
@@ -159,10 +182,10 @@ Maska `caps`:
 | 3 | `CAP_DISPLAY` | Harfa posiada wyświetlacz. |
 | 4–15 | – | Zarezerwowane (`0`). |
 
-Aplikacja **NIE MOŻE** używać funkcji, której bit w `caps` nie jest ustawiony. Komenda dotycząca nieobsługiwanej funkcji otrzymuje `ACK` ze statusem `UNKNOWN_TYPE`.
+Aplikacja **NIE MOŻE** używać funkcji, której bit w `caps` nie jest ustawiony. Komenda dotycząca nieobsługiwanej funkcji jest odrzucana statusem `UNKNOWN_TYPE` (błąd ATT `0x82`).
 
-Przykład (protokół 2.0, firmware 1.0.0, hw 1, 15 strun, wszystkie możliwości, `device_id = 0x1234ABCD`, `sid = 1`):
-`02 02 00 01 0D 02 00 01 00 00 01 0F 0F 00 CD AB 34 12`
+Przykład (protokół 3.0, firmware 1.0.0, hw 1, 15 strun, wszystkie możliwości, `device_id = 0x1234ABCD`, `sid = 1`):
+`03 02 00 01 0D 03 00 01 00 00 01 0F 0F 00 CD AB 34 12`
 
 ### 4.3 `STATE_REQUEST` (`0x03`, Aplikacja → Harfa)
 
@@ -172,24 +195,17 @@ Prośba o ponowne przesłanie aktualnego stanu, np. po wykryciu luki w numerach 
 | :---: | :--- | :--- | :--- |
 | 0 | `what` | u8 | bit 0: `CONFIG_STATE`, bit 1: `BATTERY_STATE`. Pozostałe bity zarezerwowane. |
 
-Harfa **MUSI** najpierw wysłać `ACK`, a następnie żądane ramki stanu w kolejności rosnących bitów.
+Harfa **MUSI** najpierw odpowiedzieć Write Response, a następnie wysłać żądane ramki stanu w kolejności rosnących bitów.
 
-Przykład (oba stany, `seq = 5`): `02 03 05 01 01 03`
+Przykład (oba stany, `seq = 5`): `03 03 05 01 01 03`
 
-### 4.4 `ACK` (`0x10`, Harfa → Aplikacja)
+### 4.4 `ACK` (`0x10`) – wycofany
 
-Potwierdzenie przetworzenia komendy.
-
-| Offset | Pole | Typ | Opis |
-| :---: | :--- | :--- | :--- |
-| 0 | `ack_seq` | u8 | `seq` potwierdzanej komendy. |
-| 1 | `status` | u8 | Kod wyniku (sekcja 6). `0x00` = wykonano. |
-
-Przykład (potwierdzenie komendy `seq = 1`, OK, `seq` harfy = 6): `02 10 06 01 02 01 00`
+Typ wycofany w wersji 3.0 (sekcja 3.3). W wersji 2.0 harfa potwierdzała nim przetworzenie komendy (`ack_seq`, `status`). W wersji 3.0 tę rolę pełni odpowiedź ATT na Write Request (sekcja 5.2).
 
 ### 4.5 `ERROR` (`0x11`, Harfa → Aplikacja)
 
-Zgłoszenie błędu, którego nie da się przekazać przez `ACK` (sekcja 6.2).
+Zgłoszenie błędu, którego nie da się przekazać odpowiedzią ATT (sekcja 6.4).
 
 | Offset | Pole | Typ | Opis |
 | :---: | :--- | :--- | :--- |
@@ -199,7 +215,7 @@ Zgłoszenie błędu, którego nie da się przekazać przez `ACK` (sekcja 6.2).
 
 Format `ERROR` jest, podobnie jak `HELLO`, **zamrożony od wersji 2.0**.
 
-Przykład (odrzucony `HELLO` w wersji 1.0, `sid` nieznany): `02 11 00 00 03 01 00 01`
+Przykład (odrzucony `HELLO` w wersji 2.0, `sid` nieznany): `03 11 00 00 03 01 00 01`
 
 ### 4.6 `BATTERY_STATE` (`0x12`, Harfa → Aplikacja)
 
@@ -216,7 +232,7 @@ Harfa wysyła `BATTERY_STATE`:
 - natychmiast przy zmianie dowolnej flagi,
 - przy zmianie `percent`, nie częściej niż raz na 30 s.
 
-Przykład (80 %, 3900 mV, brak flag, `seq = 2`): `02 12 02 01 04 50 3C 0F 00`
+Przykład (80 %, 3900 mV, brak flag, `seq = 2`): `03 12 02 01 04 50 3C 0F 00`
 
 ### 4.7 `STRING_EVENT` (`0x20`, Harfa → Aplikacja)
 
@@ -232,7 +248,7 @@ Zdarzenie przerwania wiązki struny (zagrania struny). Zwolnienie wiązki nie je
 - `t_ms` służy do wyznaczania odstępów pomiędzy kolejnymi zdarzeniami: `Δ = (t2 − t1) mod 65536`. Nie jest to czas bezwzględny.
 - Firmware odpowiada za eliminację drgań (debouncing): jedno przerwanie wiązki = jedno zdarzenie `STRING_EVENT`.
 
-Przykład (struna 5, A2 = MIDI 45, `t_ms = 1000`, `seq = 3`): `02 20 03 01 04 05 2D E8 03`
+Przykład (struna 5, A2 = MIDI 45, `t_ms = 1000`, `seq = 3`): `03 20 03 01 04 05 2D E8 03`
 
 ### 4.8 `CONFIG_STATE` (`0x21`, Harfa → Aplikacja)
 
@@ -248,7 +264,7 @@ Harfa wysyła `CONFIG_STATE`:
 - po handshake,
 - **natychmiast po każdej zmianie** przełącznika lub transpozycji, zawsze **przed** kolejnym `STRING_EVENT`, którego `midi` uwzględnia tę zmianę.
 
-Przykład (wszystko w pozycji naturalnej, `seq = 1`): `02 21 01 01 09 01 01 01 01 01 01 01 01 02`
+Przykład (wszystko w pozycji naturalnej, `seq = 1`): `03 21 01 01 09 01 01 01 01 01 01 01 01 02`
 
 ### 4.9 `LED_SET` (`0x30`, Aplikacja → Harfa)
 
@@ -260,10 +276,10 @@ Ustawia **absolutny** stan diod LED nad strunami. Wymaga `CAP_LEDS`.
 | 2 | `mode` | u8 | `0x00` = świecenie ciągłe, `0x01` = miganie. |
 
 - `mask = 0x0000` gasi wszystkie diody.
-- Ustawienie bitu `≥ string_count` lub nieznany `mode` → `ACK` ze statusem `INVALID_ARGUMENT`.
-- Komenda jest idempotentna. Ostatnia otrzymana komenda `LED_SET` lub `LESSON_STEP` decyduje o stanie diod.
+- Ustawienie bitu `≥ string_count` lub nieznany `mode` → `INVALID_ARGUMENT`.
+- Komenda jest idempotentna. Ostatnia wykonana komenda `LED_SET` lub `LESSON_STEP` decyduje o stanie diod.
 
-Przykład (dioda nad struną 0, ciągła, `seq = 4`): `02 30 04 01 03 01 00 00`
+Przykład (dioda nad struną 0, ciągła, `seq = 4`): `03 30 04 01 03 01 00 00`
 
 ### 4.10 Komendy lekcji
 
@@ -275,7 +291,7 @@ Lekcją steruje **aplikacja**: to ona zna utwór, wybiera kolejne nuty i ocenia 
 | :---: | :--- | :--- | :--- |
 | 0 | `total_steps` | u16 | Liczba kroków lekcji (informacyjnie, np. dla wyświetlacza). |
 
-Rozpoczęcie nowej lekcji w trakcie trwającej zastępuje ją. Przykład (3 kroki, `seq = 1`): `02 31 01 01 02 03 00`
+Rozpoczęcie nowej lekcji w trakcie trwającej zastępuje ją. Przykład (3 kroki, `seq = 1`): `03 31 01 01 02 03 00`
 
 #### `LESSON_STEP` (`0x32`)
 
@@ -286,7 +302,7 @@ Rozpoczęcie nowej lekcji w trakcie trwającej zastępuje ją. Przykład (3 krok
 
 Bez aktywnej lekcji → `NOT_READY`. `index ≥ total_steps` lub niepoprawna maska → `INVALID_ARGUMENT`.
 
-Przykład (krok 0, struna 11, `seq = 2`): `02 32 02 01 04 00 00 00 08`
+Przykład (krok 0, struna 11, `seq = 2`): `03 32 02 01 04 00 00 00 08`
 
 #### `LESSON_RESULT` (`0x33`)
 
@@ -294,11 +310,11 @@ Przykład (krok 0, struna 11, `seq = 2`): `02 32 02 01 04 00 00 00 08`
 | :---: | :--- | :--- | :--- |
 | 0 | `result` | u8 | `0x00` = `MISS`, `0x01` = `HIT`, `0x02` = `COMPLETE`. |
 
-Harfa **POWINNA** dać wizualny feedback (sposób zależy od implementacji, np. krótkie mignięcie). Po `COMPLETE` harfa gasi diody, ale lekcja trwa do `LESSON_END`. Przykład (`HIT`, `seq = 3`): `02 33 03 01 01 01`
+Harfa **POWINNA** dać wizualny feedback (sposób zależy od implementacji, np. krótkie mignięcie). Po `COMPLETE` harfa gasi diody, ale lekcja trwa do `LESSON_END`. Przykład (`HIT`, `seq = 3`): `03 33 03 01 01 01`
 
 #### `LESSON_END` (`0x34`)
 
-Brak payloadu. Kończy lekcję (także wstrzymaną) i gasi diody. Bez aktywnej lekcji → `OK` (idempotentnie). Przykład (`seq = 7`): `02 34 07 01 00`
+Brak payloadu. Kończy lekcję (także wstrzymaną) i gasi diody. Bez aktywnej lekcji → `OK` (idempotentnie). Przykład (`seq = 8`): `03 34 08 01 00`
 
 #### `LESSON_PAUSE` (`0x35`)
 
@@ -315,26 +331,32 @@ Wstrzymuje albo wznawia lekcję **bez jej kończenia**.
 - `LESSON_START` i `LESSON_END` zdejmują pauzę. Zerwanie połączenia kończy lekcję razem z pauzą (sekcja 8).
 - Komenda jest idempotentna: ponowne wstrzymanie wstrzymanej lekcji (lub wznowienie trwającej) → `OK` bez zmiany stanu.
 
-Przykład (wstrzymanie, `seq = 4`): `02 35 04 01 01 01`. Wznowienie (`seq = 5`): `02 35 05 01 01 00`
+Przykład (wstrzymanie, `seq = 4`): `03 35 04 01 01 01`. Wznowienie (`seq = 5`): `03 35 05 01 01 00`
 
 ---
 
-## 5. Niezawodność
+## 5. Niezawodność i potwierdzenia
 
 ### 5.1 Numery sekwencyjne
 
 - Każda strona prowadzi **własny** licznik `seq` (u8) dla wysyłanych ramek. Po `255` następuje `0`.
 - Liczniki obu stron zaczynają od `0` w każdej nowej sesji (po każdym `HELLO`).
-- Każda nowa ramka zwiększa licznik o 1. **Retransmisja komendy używa tego samego `seq`.**
+- Każda nowa ramka zwiększa licznik o 1. Protokół 3.0 nie ma retransmisji, więc `seq` komendy służy tylko do diagnostyki i pola `ref_seq` w `ERROR`.
 - Aplikacja **POWINNA** wykrywać luki w `seq` zdarzeń harfy. Po wykryciu luki **POWINNA** wysłać `STATE_REQUEST`.
 
-### 5.2 Potwierdzenia komend (stop-and-wait)
+### 5.2 Potwierdzenia komend (odpowiedź ATT)
 
-- Aplikacja wysyła **co najwyżej jedną komendę naraz** i czeka na `ACK` o `ack_seq` równym jej `seq`.
-- Brak `ACK` w ciągu **500 ms** → retransmisja identycznej ramki, maksymalnie **3 razy**. Po wyczerpaniu prób aplikacja traktuje połączenie jako zerwane.
-- Retransmisja ma ten sam `seq` **i ten sam `sid`** co pierwotna ramka.
-- Harfa pamięta `sid`, `seq`, `type` i status ostatnio przetworzonej komendy. Jeśli otrzyma komendę o tym samym `sid`, `seq` i `type`, **NIE MOŻE** jej ponownie wykonywać i **MUSI** odesłać `ACK` z zapamiętanym statusem.
-- Zdarzenia harfy nie są potwierdzane. BLE gwarantuje dostarczenie w warstwie łącza, a `ACK` potwierdza **wykonanie** komendy na poziomie aplikacji.
+- Aplikacja wysyła każdą komendę jako Write Request na RX. Harfa przetwarza komendę i dopiero wtedy odpowiada:
+  - **Write Response** – komenda wykonana (`OK`),
+  - **błąd ATT `0x80 + status`** – komenda **nie** została wykonana (sekcja 6.3).
+- Odpowiedź **MUSI** generować firmware po przetworzeniu komendy, a nie stos BLE w chwili zapisu. Na STM32WB55: charakterystyka RX z flagą `GATT_NOTIFY_WRITE_REQ_AND_WAIT_FOR_APPL_RESP` i odpowiedź `aci_gatt_write_resp()` na każde zdarzenie `ACI_GATT_WRITE_PERMIT_REQ`, także dla ramki niepoprawnej.
+- Harfa **MUSI** odpowiedzieć w ciągu **100 ms** od otrzymania Write Request.
+- Aplikacja wysyła **co najwyżej jedną komendę naraz** i czeka na wynik zapisu (na Androidzie `onCharacteristicWrite`) przed wysłaniem kolejnej. ATT i tak dopuszcza tylko jedno niezakończone żądanie.
+- Brak wyniku zapisu w ciągu **1 s** → aplikacja uznaje połączenie za zerwane i rozłącza się (sekcja 8, pkt 10). Nie czeka na timeout ATT (30 s).
+- **Brak retransmisji.** ATT gwarantuje dostarczenie żądania albo zerwanie połączenia. Aplikacja **NIE MOŻE** ponawiać komendy, która dostała błąd ATT. Wyjątek: po `BUSY` **MOŻE** wysłać ją później jako nową komendę z nowym `seq`.
+- Harfa nie pamięta ostatnio przetworzonej komendy (brak deduplikacji z wersji 2.0).
+- **Kolejność:** harfa **MUSI** odesłać odpowiedź ATT przed ramkami, które są skutkiem komendy (`DEVICE_INFO`, ramki stanu). Aplikacja **POWINNA** jednak tolerować sytuację, w której biblioteka BLE dostarczy notyfikację przed callbackiem zapisu.
+- Zdarzenia harfy (notyfikacje) nie są potwierdzane.
 - Harfa **POWINNA** buforować co najmniej 16 ramek wychodzących. Przy przepełnieniu odrzuca najstarsze `STRING_EVENT` (luka w `seq` pozwala to wykryć).
 
 ---
@@ -343,29 +365,65 @@ Przykład (wstrzymanie, `seq = 4`): `02 35 04 01 01 01`. Wznowienie (`seq = 5`):
 
 ### 6.1 Kody
 
-| Kod | Nazwa | Znaczenie |
+| Kod | Nazwa | Kod ATT | Znaczenie |
+| :---: | :--- | :---: | :--- |
+| `0x00` | `OK` | Write Response | Komenda wykonana. |
+| `0x01` | `UNSUPPORTED_VERSION` | `0x81` | Nieobsługiwana wersja główna (`ver`). |
+| `0x02` | `UNKNOWN_TYPE` | `0x82` | Nieznany typ wiadomości lub funkcja nieobsługiwana przez `caps`. |
+| `0x03` | `MALFORMED` | `0x83` | Niepoprawna długość ramki lub payload krótszy od minimum. |
+| `0x04` | `INVALID_ARGUMENT` | `0x84` | Wartość pola poza zakresem. |
+| `0x05` | `NOT_READY` | `0x85` | Brak handshake lub brak aktywnej lekcji. |
+| `0x06` | `BUSY` | `0x86` | Harfa chwilowo nie może wykonać komendy. Aplikacja **MOŻE** ponowić ją później z nowym `seq`. |
+| `0x07` | `INTERNAL` | `0x87` | Wewnętrzny błąd harfy. |
+| `0x08` | `STALE_SESSION` | `0x88` | Komenda ma `sid` inny niż bieżąca sesja (sekcja 8.1). Nie została wykonana. |
+
+Kody statusu **MUSZĄ** mieścić się w zakresie `0x00–0x1F`, aby dało się je przekazać błędem ATT z zakresu aplikacji `0x80–0x9F`.
+
+### 6.2 Przetwarzanie zapisu na RX
+
+Harfa przetwarza Write Request na RX w następującej kolejności:
+
+0. Stos BLE, zanim ramka trafi do firmware: łącze nieszyfrowane → błąd ATT `0x05` lub `0x0F`, wartość dłuższa niż 20 bajtów → błąd ATT `0x0D` (Invalid Attribute Value Length). Write Command (bez odpowiedzi) jest odrzucany bez odpowiedzi, bo RX nie ma właściwości *Write Without Response*.
+1. Ramka krótsza niż 5 bajtów → `MALFORMED` (`0x83`).
+2. `ver` różne od obsługiwanej wersji głównej → `UNSUPPORTED_VERSION` (`0x81`). Jeśli notyfikacje TX są włączone, harfa **MUSI** dodatkowo wysłać `ERROR(UNSUPPORTED_VERSION, seq, type)` z `sid = 0`. `seq` i `type` są odczytywane z offsetów 2 i 1, wspólnych dla wszystkich wersji. Nagłówek ramki `ERROR` zawiera `ver` harfy, dzięki czemu aplikacja poznaje jej wersję.
+3. `type = HELLO` → przy błędzie formatu (w tym `sid = 0`) `MALFORMED` lub `INVALID_ARGUMENT`, w przeciwnym razie Write Response, a po niej `DEVICE_INFO` i ramki stanu.
+4. Brak sesji (przed pierwszym poprawnym `HELLO`) → `NOT_READY` (`0x85`).
+5. Komenda z `sid` różnym od bieżącej sesji → `STALE_SESSION` (`0x88`) bez wykonania (sekcja 8.1).
+6. Każda inna komenda → Write Response (`OK`) albo błąd ATT z odpowiednim statusem (`MALFORMED`, `UNKNOWN_TYPE`, `NOT_READY`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL`).
+
+### 6.3 Mapowanie na kody ATT
+
+- Harfa: `OK` → Write Response. Każdy inny status `s` → błąd ATT o kodzie `0x80 + s`.
+- Aplikacja: błąd ATT o kodzie `0x81–0x9F` → status `kod − 0x80`. Pozostałe kody (`0x80` oraz spoza zakresu `0x81–0x9F`) nie pochodzą z protokołu, tylko ze stosu BLE:
+
+| Kod ATT | Znaczenie | Reakcja aplikacji |
 | :---: | :--- | :--- |
-| `0x00` | `OK` | Komenda wykonana. |
-| `0x01` | `UNSUPPORTED_VERSION` | Nieobsługiwana wersja główna (`ver`). |
-| `0x02` | `UNKNOWN_TYPE` | Nieznany typ wiadomości lub funkcja nieobsługiwana przez `caps`. |
-| `0x03` | `MALFORMED` | Niepoprawna długość ramki lub payload krótszy od minimum. |
-| `0x04` | `INVALID_ARGUMENT` | Wartość pola poza zakresem. |
-| `0x05` | `NOT_READY` | Brak handshake lub brak aktywnej lekcji. |
-| `0x06` | `BUSY` | Harfa chwilowo nie może wykonać komendy. Aplikacja **MOŻE** ponowić ją później z nowym `seq`. |
-| `0x07` | `INTERNAL` | Wewnętrzny błąd harfy. |
-| `0x08` | `STALE_SESSION` | Komenda ma `sid` inny niż bieżąca sesja (sekcja 8.1). Nie została wykonana. |
+| `0x05`, `0x0F` | Brak szyfrowania lub bondu | Bonding (sekcja 1.4), potem nowy handshake. |
+| `0x03` | Write Not Permitted (np. zapis bez odpowiedzi) | Błąd aplikacji: zalogować. |
+| `0x0D` | Ramka dłuższa niż 20 bajtów | Błąd aplikacji: zalogować, traktować jak `MALFORMED`. |
+| inne | Błąd stosu BLE | Komenda niewykonana: zalogować, rozłączyć. |
 
-### 6.2 Kiedy `ACK`, a kiedy `ERROR`
+**Kolizja z kodami Androida.** Stos BLE Androida zgłasza w callbacku zapisu także własne, lokalne kody z zakresu `0x80–0x8F` (np. `0x85` = `GATT_ERROR`, 133). Aplikacja nie odróżni ich po samym kodzie od statusu harfy. Dlatego:
 
-Harfa przetwarza ramkę odebraną na RX w następującej kolejności:
+- Aplikacja **MUSI** traktować każdy błąd zapisu jako „komenda niewykonana”.
+- Reakcja na status **MUSI** być bezpieczna także wtedy, gdy kod pochodzi z lokalnego stosu:
 
-1. Ramka krótsza niż 5 bajtów → `ERROR(MALFORMED, 0xFF, 0xFF)` z `sid = 0`.
-2. `ver` różne od obsługiwanej wersji głównej → `ERROR(UNSUPPORTED_VERSION, seq, type)` z `sid = 0`. `seq` i `type` są odczytywane z offsetów 2 i 1, wspólnych dla wszystkich wersji. Nagłówek odpowiedzi zawiera `ver` harfy, dzięki czemu aplikacja poznaje jej wersję.
-3. `type = HELLO` → przy błędzie formatu (w tym `sid = 0`) `ERROR(MALFORMED, seq, 0x01)` lub `ERROR(INVALID_ARGUMENT, seq, 0x01)`, w przeciwnym razie `DEVICE_INFO`.
-4. Komenda z `sid` różnym od bieżącej sesji → `ACK(STALE_SESSION)` bez wykonania (sekcja 8.1).
-5. Każda inna komenda → **zawsze** `ACK` z odpowiednim statusem (`MALFORMED`, `UNKNOWN_TYPE`, `NOT_READY`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL` lub `OK`).
+| Status | Reakcja aplikacji |
+| :--- | :--- |
+| `UNSUPPORTED_VERSION` | Odczytać `ver` z ramki `ERROR`, jeśli przyszła (sekcja 7.2). Komunikat o niezgodnej wersji i rozłączenie. |
+| `UNKNOWN_TYPE`, `MALFORMED`, `INVALID_ARGUMENT` | Błąd w aplikacji: zalogować, nie ponawiać. |
+| `NOT_READY` | Bez sesji: nowy handshake. Bez lekcji: odrzucić komendę lekcji. |
+| `BUSY` | **MOŻE** ponowić później jako nową komendę. |
+| `INTERNAL` | Zalogować. Po powtórzeniu rozłączyć. |
+| `STALE_SESSION` | Odrzucić komendę (sekcja 8.1). |
+| kod spoza `0x81–0x9F` | Tabela powyżej. |
 
-Harfa **MOŻE** wysłać spontaniczny `ERROR(INTERNAL, 0xFF, 0xFF)` przy awarii sprzętowej (np. czujnika).
+### 6.4 Ramka `ERROR`
+
+W wersji 3.0 harfa wysyła `ERROR` tylko wtedy, gdy wyniku nie da się przekazać odpowiedzią ATT:
+
+- jako uzupełnienie błędu `UNSUPPORTED_VERSION` (sekcja 6.2, pkt 2), aby aplikacja poznała `ver` harfy,
+- jako spontaniczny `ERROR(INTERNAL, 0xFF, 0xFF)` przy awarii sprzętowej (np. czujnika).
 
 Aplikacja nie odpowiada na niepoprawne ramki harfy. **MUSI** je odrzucić i **POWINNA** je zalogować.
 
@@ -378,8 +436,8 @@ Aplikacja nie odpowiada na niepoprawne ramki harfy. **MUSI** je odrzucić i **PO
   - dodawać nowe typy wiadomości z wolnych kodów,
   - dopisywać nowe pola **na końcu** istniejących payloadów,
   - nadawać znaczenie bitom zarezerwowanym (domyślnie `0` = zachowanie dotychczasowe),
-  - dodawać nowe kody statusu.
-- **Zmiana minor NIE MOŻE**: zmieniać znaczenia, typu, kolejności ani usuwać istniejących pól, ponownie używać kodów `type` ani zmieniać limitu 20 bajtów.
+  - dodawać nowe kody statusu z zakresu `0x00–0x1F`.
+- **Zmiana minor NIE MOŻE**: zmieniać znaczenia, typu, kolejności ani usuwać istniejących pól, ponownie używać kodów `type` (także wycofanych, sekcja 3.3), zmieniać limitu 20 bajtów, sposobu potwierdzania komend ani wymagań bezpieczeństwa z sekcji 1.
 - Każda inna zmiana wymaga **zmiany major**. Strony nie muszą obsługiwać więcej niż jednej wersji major.
 - Odbiorca **MUSI**:
   - ignorować nadmiarowe bajty na końcu payloadu (`len` większe od znanego minimum),
@@ -394,6 +452,12 @@ Aplikacja nie odpowiada na niepoprawne ramki harfy. **MUSI** je odrzucić i **PO
 | :---: | :--- |
 | 1.0 | Pierwsza wersja (nigdy nie wydana użytkownikom). |
 | 2.0 | Pole `sid` w nagłówku (nagłówek 5 B, payload maks. 15 B), status `STALE_SESSION`, komenda `LESSON_PAUSE` ([ADR 010](../adr/010-ble-session-id-and-pause.md)). Zmiana niezgodna z 1.0. |
+| 3.0 | Parowanie LE Secure Connections Just Works z bondingiem, szyfrowanie RX/TX/CCCD, RX tylko przez Write Request, potwierdzenia przez odpowiedź ATT (`0x80 + status`), wycofanie `ACK` (`0x10`), retransmisji i deduplikacji ([ADR 015](../adr/015-ble-pairing-and-att-confirmations.md)). Zmiana niezgodna z 2.0. |
+
+### 7.2 Spotkanie wersji 2.0 i 3.0
+
+- **Aplikacja 3.0, harfa 2.0.** RX harfy 2.0 przyjmuje Write Request, a stos potwierdza zapis automatycznie. Harfa odsyła `ERROR(UNSUPPORTED_VERSION)` w formacie 2.0, np. `02 11 00 00 03 01 00 01`. Aplikacja **MUSI** sprawdzić bajt `ver` każdej odebranej ramki przed dekodowaniem i przy `ver ≠ 0x03` uznać, że harfa używa innej wersji protokołu.
+- **Aplikacja 2.0, harfa 3.0.** Aplikacja 2.0 wysyła `HELLO` jako Write Command, który harfa 3.0 odrzuca bez odpowiedzi. Aplikacja 2.0 kończy handshake timeoutem i rozłącza się. Jest to akceptowalne, bo firmware 2.0 działa tylko w mocku ESP32 ([ADR 015](../adr/015-ble-pairing-and-att-confirmations.md)).
 
 ---
 
@@ -405,54 +469,65 @@ Aplikacja nie odpowiada na niepoprawne ramki harfy. **MUSI** je odrzucić i **PO
 
 - `sid` nadaje **aplikacja** w nagłówku `HELLO`. Wartość **MUSI** być różna od `0x00` i **POWINNA** różnić się od `sid` poprzedniej sesji (np. losowa wartość początkowa, a potem inkrementacja z pominięciem `0`). Wszystkie próby `HELLO` jednego handshake mają ten sam `sid`.
 - Harfa przyjmuje `sid` z poprawnego `HELLO` jako identyfikator bieżącej sesji.
-- **Odpowiedzi** (`DEVICE_INFO`, `ACK`, `ERROR` dotyczący konkretnej ramki) kopiują `sid` z ramki, na którą odpowiadają.
+- **Odpowiedzi** (`DEVICE_INFO`, `ERROR` dotyczący konkretnej ramki) kopiują `sid` z ramki, na którą odpowiadają.
 - **Zdarzenia** (`STRING_EVENT`, `CONFIG_STATE`, `BATTERY_STATE`, spontaniczny `ERROR`) niosą `sid` bieżącej sesji.
-- `sid = 0x00` oznacza brak sesji. Używa go harfa w `ERROR` wysłanym, zanim `sid` nadawcy jest znany (ramka za krótka, nieobsługiwana wersja).
-- Harfa odpowiada `ACK(STALE_SESSION)` na każdą komendę (także retransmisję) z `sid` różnym od bieżącej sesji i **NIE MOŻE** jej wykonać.
+- `sid = 0x00` oznacza brak sesji. Używa go harfa w `ERROR` wysłanym, zanim `sid` nadawcy jest znany (nieobsługiwana wersja).
+- Harfa odrzuca każdą komendę z `sid` różnym od bieżącej sesji statusem `STALE_SESSION` (błąd ATT `0x88`) i **NIE MOŻE** jej wykonać.
 - Aplikacja **MUSI** odrzucić ramki z `sid` różnym od bieżącej sesji (poza `ERROR` z `sid = 0` w trakcie handshake) i **POWINNA** je zalogować.
 - Aplikacja **NIE MOŻE** wysłać komendy przygotowanej w poprzedniej sesji, nawet jeśli nadałaby jej bieżący `sid`.
 
+### 8.2 Przebieg
+
 1. Aplikacja skanuje z filtrem po UUID usługi HARFA i łączy się z wybraną harfą.
-2. Aplikacja (opcjonalnie) negocjuje MTU, wykrywa usługi i włącza notyfikacje TX.
-3. Aplikacja wysyła `HELLO`. Brak `DEVICE_INFO` w ciągu **1 s** → ponowienie, maksymalnie 3 razy, potem rozłączenie.
-4. Harfa odpowiada `DEVICE_INFO`, a następnie wysyła `CONFIG_STATE` i (przy `CAP_BATTERY`) `BATTERY_STATE`.
-5. Sesja jest aktywna: harfa wysyła zdarzenia, aplikacja komendy.
-6. Przed `HELLO` harfa **NIE MOŻE** wysyłać zdarzeń, a każdą komendę inną niż `HELLO` odrzuca statusem `NOT_READY`.
-7. Ponowny `HELLO` w trakcie sesji rozpoczyna sesję od nowa (zerowanie liczników, zakończenie lekcji, zgaszenie diod).
-8. Po zerwaniu połączenia harfa **MUSI** zakończyć lekcję i zgasić diody. Po ponownym połączeniu obowiązuje pełny handshake.
-9. Po zerwaniu połączenia aplikacja **MUSI** porzucić wszystkie niepotwierdzone i zakolejkowane komendy i **NIE MOŻE** wysłać ich w nowej sesji. Kontynuacja lekcji wymaga wysłania w nowej sesji `LESSON_START` oraz ostatniego nieukończonego `LESSON_STEP` z nowymi numerami `seq` i nowym `sid`. Wstrzymanie lekcji (`LESSON_PAUSE`) nie przetrwa zerwania połączenia.
+2. Niesparowana harfa: aplikacja rozpoczyna bonding (LE Secure Connections, Just Works). Sparowana harfa: łącze jest szyfrowane zapamiętanymi kluczami. Nieudane parowanie lub szyfrowanie → rozłączenie i komunikat dla użytkownika (sekcja 1.4).
+3. Aplikacja (opcjonalnie) negocjuje MTU, wykrywa usługi i włącza notyfikacje TX.
+4. Aplikacja wysyła `HELLO` jako Write Request. Błąd ATT → reakcja według sekcji 6.3. Write Response bez `DEVICE_INFO` w ciągu **1 s** → ponowienie `HELLO` z tym samym `sid`, maksymalnie 3 razy, potem rozłączenie.
+5. Harfa odpowiada Write Response, wysyła `DEVICE_INFO`, a następnie `CONFIG_STATE` i (przy `CAP_BATTERY`) `BATTERY_STATE`.
+6. Sesja jest aktywna: harfa wysyła zdarzenia, aplikacja komendy.
+7. Przed `HELLO` harfa **NIE MOŻE** wysyłać zdarzeń, a każdą komendę inną niż `HELLO` odrzuca statusem `NOT_READY` (błąd ATT `0x85`).
+8. Ponowny `HELLO` w trakcie sesji rozpoczyna sesję od nowa (zerowanie liczników, zakończenie lekcji, zgaszenie diod).
+9. Po zerwaniu połączenia harfa **MUSI** zakończyć lekcję i zgasić diody. Bond zostaje. Po ponownym połączeniu obowiązuje pełny handshake.
+10. Po zerwaniu połączenia aplikacja **MUSI** porzucić komendę czekającą na odpowiedź ATT i wszystkie zakolejkowane komendy i **NIE MOŻE** wysłać ich w nowej sesji. Kontynuacja lekcji wymaga wysłania w nowej sesji `LESSON_START` oraz ostatniego nieukończonego `LESSON_STEP` z nowymi numerami `seq` i nowym `sid`. Wstrzymanie lekcji (`LESSON_PAUSE`) nie przetrwa zerwania połączenia.
 
 ---
 
 ## 9. Przykładowe sekwencje
 
-Notacja: `A` – aplikacja, `H` – harfa. Przy każdej ramce podano jej pełny zapis szesnastkowy.
+Notacja: `A` – aplikacja, `H` – harfa. Przy każdej ramce podano jej pełny zapis szesnastkowy. „Write Request” to zapis komendy na RX, „Write Response” i „błąd ATT” to odpowiedź harfy na ten zapis. Pozostałe strzałki od harfy to notyfikacje TX.
 
-### 9.1 Udany handshake
+### 9.1 Pierwsze połączenie: parowanie i handshake
 
 ```mermaid
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    A->>H: skan (filtr UUID), połączenie, włączenie CCCD na TX
-    A->>H: HELLO v2.0, sid=1 — 02 01 00 01 02 02 00
-    H-->>A: DEVICE_INFO (sid=1) — 02 02 00 01 0D 02 00 01 00 00 01 0F 0F 00 CD AB 34 12
-    H-->>A: CONFIG_STATE (wszystko naturalne) — 02 21 01 01 09 01 01 01 01 01 01 01 01 02
-    H-->>A: BATTERY_STATE 80 %, 3900 mV — 02 12 02 01 04 50 3C 0F 00
+    A->>H: skan (filtr UUID), połączenie
+    A->>H: parowanie LE Secure Connections, Just Works, bonding
+    Note over A: systemowe okno „Sparować z HARFA-ABCD?”
+    H-->>A: łącze szyfrowane, klucze zapisane po obu stronach
+    A->>H: włączenie CCCD na TX (zapis szyfrowany)
+    A->>H: Write Request: HELLO v3.0, sid=1 — 03 01 00 01 02 03 00
+    H-->>A: Write Response
+    H-->>A: DEVICE_INFO (sid=1) — 03 02 00 01 0D 03 00 01 00 00 01 0F 0F 00 CD AB 34 12
+    H-->>A: CONFIG_STATE (wszystko naturalne) — 03 21 01 01 09 01 01 01 01 01 01 01 01 02
+    H-->>A: BATTERY_STATE 80 %, 3900 mV — 03 12 02 01 04 50 3C 0F 00
 ```
 
 ### 9.2 Niezgodna wersja główna
 
-Aplikacja w wersji 2.0 łączy się z harfą obsługującą wyłącznie wersję 1. Harfa odpowiada ramką `ERROR` w swoim formacie (nagłówek 1.0); aplikacja rozpoznaje niezgodność po bajcie `ver`.
+Aplikacja w wersji 3.0 łączy się z harfą obsługującą wyłącznie wersję 2 (mock ESP32). Harfa odpowiada ramką `ERROR` w swoim formacie. Aplikacja rozpoznaje niezgodność po bajcie `ver`.
 
 ```mermaid
 sequenceDiagram
-    participant A as Aplikacja (v2)
-    participant H as Harfa (v1)
-    A->>H: HELLO v2.0, sid=1 — 02 01 00 01 02 02 00
-    H-->>A: ERROR UNSUPPORTED_VERSION (ver=1, format 1.0) — 01 11 00 03 01 00 01
+    participant A as Aplikacja (v3)
+    participant H as Harfa (v2)
+    A->>H: Write Request: HELLO v3.0, sid=1 — 03 01 00 01 02 03 00
+    H-->>A: Write Response (automatyczna, stos harfy 2.0)
+    H-->>A: ERROR UNSUPPORTED_VERSION (ver=2) — 02 11 00 00 03 01 00 01
     Note over A: komunikat „Zaktualizuj firmware harfy” i rozłączenie
 ```
+
+Odwrotnie, harfa 3.0 odpowiada na ramkę z innym `ver` błędem ATT `0x81` i ramką `03 11 00 00 03 01 00 01` (sekcja 6.2, pkt 2).
 
 ### 9.3 Gra swobodna i zmiana przełącznika
 
@@ -460,10 +535,10 @@ sequenceDiagram
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    H-->>A: STRING_EVENT struna 5, A2 (45), t=1000 — 02 20 03 01 04 05 2D E8 03
+    H-->>A: STRING_EVENT struna 5, A2 (45), t=1000 — 03 20 03 01 04 05 2D E8 03
     Note over H: przełącznik A → krzyżyk (+1)
-    H-->>A: CONFIG_STATE lever[A]=+1 — 02 21 04 01 09 01 01 01 01 01 01 02 01 02
-    H-->>A: STRING_EVENT struna 5, A#2 (46), t=1250 — 02 20 05 01 04 05 2E E2 04
+    H-->>A: CONFIG_STATE lever[A]=+1 — 03 21 04 01 09 01 01 01 01 01 01 02 01 02
+    H-->>A: STRING_EVENT struna 5, A#2 (46), t=1250 — 03 20 05 01 04 05 2E E2 04
 ```
 
 ### 9.4 Lekcja
@@ -474,32 +549,31 @@ Lekcja z 3 krokami, pierwszy krok to struna 11 (G3, MIDI 55).
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    A->>H: LESSON_START 3 kroki — 02 31 01 01 02 03 00
-    H-->>A: ACK seq=1 OK — 02 10 06 01 02 01 00
-    A->>H: LESSON_STEP 0, struna 11 — 02 32 02 01 04 00 00 00 08
-    H-->>A: ACK seq=2 OK — 02 10 07 01 02 02 00
+    A->>H: Write Request: LESSON_START 3 kroki — 03 31 01 01 02 03 00
+    H-->>A: Write Response
+    A->>H: Write Request: LESSON_STEP 0, struna 11 — 03 32 02 01 04 00 00 00 08
+    H-->>A: Write Response
     Note over H: dioda nad struną 11 świeci
-    H-->>A: STRING_EVENT struna 11, G3 (55), t=5000 — 02 20 08 01 04 0B 37 88 13
+    H-->>A: STRING_EVENT struna 11, G3 (55), t=5000 — 03 20 06 01 04 0B 37 88 13
     Note over A: oczekiwano 55, zagrano 55 → trafienie
-    A->>H: LESSON_RESULT HIT — 02 33 03 01 01 01
-    H-->>A: ACK seq=3 OK — 02 10 09 01 02 03 00
-    Note over A,H: kroki 1 i 2 analogicznie (seq aplikacji 4–7, seq harfy 10–15)
-    A->>H: LESSON_END — 02 34 08 01 00
-    H-->>A: ACK seq=8 OK — 02 10 10 01 02 08 00
+    A->>H: Write Request: LESSON_RESULT HIT — 03 33 03 01 01 01
+    H-->>A: Write Response
+    Note over A,H: kroki 1 i 2 analogicznie (seq aplikacji 4–7)
+    A->>H: Write Request: LESSON_END — 03 34 08 01 00
+    H-->>A: Write Response
 ```
 
-### 9.5 Utracone potwierdzenie i retransmisja
+### 9.5 Brak odpowiedzi na zapis
 
 ```mermaid
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    A->>H: LED_SET struna 0 — 02 30 04 01 03 01 00 00
-    H--xA: ACK seq=4 OK — 02 10 0A 01 02 04 00 (utracony)
-    Note over A: brak ACK po 500 ms
-    A->>H: LED_SET (ten sam seq=4) — 02 30 04 01 03 01 00 00
-    Note over H: seq i type jak ostatnio → bez ponownego wykonania
-    H-->>A: ACK seq=4 OK (zapamiętany status) — 02 10 0B 01 02 04 00
+    A->>H: Write Request: LED_SET struna 0 — 03 30 04 01 03 01 00 00
+    Note over H: brak odpowiedzi (np. zawieszony firmware)
+    Note over A: brak wyniku zapisu po 1 s → połączenie zerwane
+    A->>H: rozłączenie (bez retransmisji)
+    Note over A: ponowne połączenie i pełny handshake z nowym sid (sekcja 8.2)
 ```
 
 ### 9.6 Błędny argument
@@ -508,8 +582,9 @@ sequenceDiagram
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    A->>H: LED_SET maska 0x8000 (struna 15) — 02 30 05 01 03 00 80 00
-    H-->>A: ACK seq=5 INVALID_ARGUMENT — 02 10 0C 01 02 05 04
+    A->>H: Write Request: LED_SET maska 0x8000 (struna 15) — 03 30 05 01 03 00 80 00
+    H-->>A: błąd ATT 0x84 (INVALID_ARGUMENT)
+    Note over A: komenda niewykonana, bez ponawiania
 ```
 
 ### 9.7 Niski poziom baterii
@@ -519,10 +594,10 @@ sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
     Note over H: poziom spada do 15 %
-    H-->>A: BATTERY_STATE 15 %, 3450 mV, LOW — 02 12 0D 01 04 0F 7A 0D 04
+    H-->>A: BATTERY_STATE 15 %, 3450 mV, LOW — 03 12 0D 01 04 0F 7A 0D 04
     Note over A: ostrzeżenie o niskim poziomie baterii
     Note over H: podłączenie zasilacza USB-C
-    H-->>A: BATTERY_STATE 15 %, CHARGING + EXTERNAL_POWER + LOW — 02 12 0E 01 04 0F 7A 0D 07
+    H-->>A: BATTERY_STATE 15 %, CHARGING + EXTERNAL_POWER + LOW — 03 12 0E 01 04 0F 7A 0D 07
 ```
 
 ### 9.8 Wstrzymanie i wznowienie lekcji
@@ -533,26 +608,28 @@ Lekcja trwa, bieżący krok to struna 11. Użytkownik wstrzymuje lekcję, a pote
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    A->>H: LESSON_PAUSE wstrzymaj — 02 35 04 01 01 01
-    H-->>A: ACK seq=4 OK — 02 10 0A 01 02 04 00
+    A->>H: Write Request: LESSON_PAUSE wstrzymaj — 03 35 04 01 01 01
+    H-->>A: Write Response
     Note over H: diody zgaszone, lekcja i krok zachowane
-    A->>H: LESSON_PAUSE wznów — 02 35 05 01 01 00
-    H-->>A: ACK seq=5 OK — 02 10 0B 01 02 05 00
+    A->>H: Write Request: LESSON_PAUSE wznów — 03 35 05 01 01 00
+    H-->>A: Write Response
     Note over H: dioda nad struną 11 świeci ponownie
 ```
 
-### 9.9 Komenda z poprzedniej sesji
+### 9.9 Ponowne połączenie i komenda z poprzedniej sesji
 
-Po zerwaniu połączenia aplikacja nawiązuje nową sesję (`sid = 2`). Do harfy trafia komenda oznaczona `sid` poprzedniej sesji (`sid = 1`).
+Po zerwaniu połączenia aplikacja łączy się ponownie ze sparowaną harfą i nawiązuje nową sesję (`sid = 2`). Do harfy trafia komenda oznaczona `sid` poprzedniej sesji (`sid = 1`).
 
 ```mermaid
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    A->>H: HELLO v2.0, sid=2 — 02 01 00 02 02 02 00
-    H-->>A: DEVICE_INFO (sid=2) — 02 02 00 02 0D 02 00 01 00 00 01 0F 0F 00 CD AB 34 12
-    A->>H: LESSON_STEP z sid=1 — 02 32 01 01 04 00 00 00 08
-    H-->>A: ACK seq=1 STALE_SESSION (sid=1) — 02 10 03 01 02 01 08
+    A->>H: połączenie, szyfrowanie zapamiętanymi kluczami (bez okna parowania)
+    A->>H: Write Request: HELLO v3.0, sid=2 — 03 01 00 02 02 03 00
+    H-->>A: Write Response
+    H-->>A: DEVICE_INFO (sid=2) — 03 02 00 02 0D 03 00 01 00 00 01 0F 0F 00 CD AB 34 12
+    A->>H: Write Request: LESSON_STEP z sid=1 — 03 32 01 01 04 00 00 00 08
+    H-->>A: błąd ATT 0x88 (STALE_SESSION)
     Note over H: komenda nie została wykonana, diody bez zmian
 ```
 
@@ -560,12 +637,15 @@ sequenceDiagram
 
 ## 10. Wektory testowe i testy kontraktowe
 
-Integralną, normatywną częścią specyfikacji jest plik `docs/protocol/test-vectors.json`. Zawiera on listę ramek w zapisie szesnastkowym wraz z oczekiwanym wynikiem dekodowania. Obie implementacje (aplikacja i firmware) **MUSZĄ** przechodzić testy oparte na tym samym pliku:
+Integralną, normatywną częścią specyfikacji 3.0 jest plik `docs/protocol/test-vectors-v3.json`. Zawiera on listę ramek w zapisie szesnastkowym wraz z oczekiwanym wynikiem dekodowania oraz tabelę mapowania statusów na kody ATT. Obie implementacje (aplikacja i firmware) **MUSZĄ** przechodzić testy oparte na tym samym pliku:
 
 - dla wektorów poprawnych: `decode(hex) == decoded` oraz `encode(decoded) == hex`,
-- dla wektorów niepoprawnych: dekodowanie zwraca wskazany kod błędu.
+- dla wektorów niepoprawnych: dekodowanie zwraca wskazany kod błędu,
+- dla mapowania ATT: `status → kod ATT` i `kod ATT → status` zgodnie z sekcją 6.3.
 
 Opis pól pliku znajduje się w jego sekcji `format`.
+
+Kodeki 3.0 znajdują się w `firmware/protocol/v3/` (C) i w pakiecie `com.example.harpapp.protocol.v3` (Kotlin).
 
 ### 10.1 Kolejność walidacji przy dekodowaniu
 
@@ -574,7 +654,7 @@ Aby obie implementacje zwracały ten sam błąd dla tej samej ramki, dekoder **M
 1. Długość ramki < 5 → `MALFORMED`.
 2. `ver` ≠ obsługiwana wersja główna → `UNSUPPORTED_VERSION`.
 3. `len > 15` lub długość ramki ≠ `5 + len` → `MALFORMED`.
-4. Nieznany `type` → `UNKNOWN_TYPE`.
+4. Nieznany `type` (także wycofany `0x10`) → `UNKNOWN_TYPE`.
 5. `len` mniejsze od minimum dla danego typu (sekcja 3.2) → `MALFORMED`.
 6. Wartość pola poza zakresem → `INVALID_ARGUMENT`:
    - `string_id > 14`,
@@ -587,9 +667,14 @@ Aby obie implementacje zwracały ten sam błąd dla tej samej ramki, dekoder **M
 Zarezerwowane bity (`caps`, `flags`, `what`) dekoder zeruje. Nadmiarowe bajty na końcu payloadu pomija. Walidacja zależna od stanu sesji (np. `index ≥ total_steps`, `NOT_READY`, zgodność `sid` z bieżącą sesją) nie należy do dekodera.
 
 Plik **MUSI** zawierać co najmniej:
-- jeden poprawny wektor dla każdej wiadomości z sekcji 3.2,
+- jeden poprawny wektor dla każdej wiadomości z sekcji 3.2 (poza wycofanymi),
 - wartości graniczne: struny `0` i `14`, `seq = 255`, `sid = 255`, pełna maska `0x7FFF`,
-- przypadki niepoprawne: ramka krótsza niż 5 bajtów, `len` niezgodne z długością ramki, payload krótszy od minimum, struna `15`, nieobsługiwane `ver`,
-- przypadki kompatybilności: nadmiarowe bajty na końcu payloadu (ramka dekoduje się poprawnie), nieznany `type` (`UNKNOWN_TYPE`).
+- przypadki niepoprawne: ramka krótsza niż 5 bajtów, `len` niezgodne z długością ramki, payload krótszy od minimum, struna `15`, nieobsługiwane `ver` (w tym ramka 2.0),
+- przypadki kompatybilności: nadmiarowe bajty na końcu payloadu (ramka dekoduje się poprawnie), nieznany `type` (`UNKNOWN_TYPE`), wycofany `ACK` (`UNKNOWN_TYPE`),
+- mapowanie ATT dla każdego kodu z sekcji 6.1, największego kodu statusu `0x1F` oraz kodów ATT spoza protokołu (`0x80`, `0x05`, `0x0F`, `0x0D`, kod powyżej `0x9F`).
 
 Przykładowe sekwencje z sekcji 9 **POWINNY** mieć odpowiadające im wektory.
+
+### 10.2 Wersja 2.0
+
+Do czasu przejścia aplikacji i mocka ESP32 na wersję 3.0 w repozytorium zostają: wektory 2.0 (`docs/protocol/test-vectors.json`), kodek C 2.0 (`firmware/protocol/`) i kodek Kotlin 2.0 (`com.example.harpapp.protocol`) wraz z ich testami. Opisuje je wersja 2.0 tego dokumentu (historia repozytorium, stan sprzed [ADR 015](../adr/015-ble-pairing-and-att-confirmations.md)).
