@@ -1,6 +1,6 @@
 # ADR 010: Identyfikator sesji w nagłówku ramki BLE i komenda wstrzymania lekcji
 
-* **Stan:** Przyjęty, uzupełniony przez [ADR 015](015-ble-pairing-and-att-confirmations.md) (protokół 3.0: `STALE_SESSION` jako błąd ATT `0x88` zamiast `ACK`)
+* **Stan:** Przyjęty, częściowo zastąpiony przez [ADR 015](015-ble-pairing-and-att-confirmations.md) (protokół 3.0 usuwa `sid` z ramki i status `STALE_SESSION`; `LESSON_PAUSE` i lokalna generacja sesji w aplikacji obowiązują dalej)
 * **Data:** 2026-11-12
 * **Osoby decyzyjne:** Emilia Bonk, Alicja Kowalska
 

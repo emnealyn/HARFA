@@ -11,17 +11,14 @@ extern "C" {
 #define HARFA_PROTO_VERSION_MAJOR 3u
 #define HARFA_PROTO_VERSION_MINOR 0u
 
-#define HARFA_HEADER_SIZE 5u
-#define HARFA_MAX_PAYLOAD_SIZE 15u
+#define HARFA_HEADER_SIZE 4u
+#define HARFA_MAX_PAYLOAD_SIZE 16u
 #define HARFA_MAX_FRAME_SIZE (HARFA_HEADER_SIZE + HARFA_MAX_PAYLOAD_SIZE)
 
 #define HARFA_OFF_VER 0u
 #define HARFA_OFF_TYPE 1u
 #define HARFA_OFF_SEQ 2u
-#define HARFA_OFF_SID 3u
-#define HARFA_OFF_LEN 4u
-
-#define HARFA_SID_NONE 0x00u
+#define HARFA_OFF_LEN 3u
 
 #define HARFA_STRING_COUNT 15u
 #define HARFA_LEVER_COUNT 7u
@@ -31,6 +28,7 @@ extern "C" {
 #define HARFA_TX_CHAR_UUID "3CFB0003-6F66-44DE-A34A-0BCE651D326C"
 
 #define HARFA_WITHDRAWN_MSG_ACK 0x10u
+#define HARFA_WITHDRAWN_STATUS_STALE_SESSION 0x08u
 
 typedef enum {
     HARFA_MSG_HELLO = 0x01,
@@ -56,8 +54,7 @@ typedef enum {
     HARFA_STATUS_INVALID_ARGUMENT = 0x04,
     HARFA_STATUS_NOT_READY = 0x05,
     HARFA_STATUS_BUSY = 0x06,
-    HARFA_STATUS_INTERNAL = 0x07,
-    HARFA_STATUS_STALE_SESSION = 0x08
+    HARFA_STATUS_INTERNAL = 0x07
 } harfa_status_t;
 
 #define HARFA_ATT_SUCCESS 0x00u
@@ -168,7 +165,6 @@ typedef struct {
 typedef struct {
     harfa_msg_type_t type;
     uint8_t seq;
-    uint8_t sid;
     union {
         harfa_hello_t hello;
         harfa_device_info_t device_info;

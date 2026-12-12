@@ -58,8 +58,6 @@ static int has_valid_arguments(const harfa_msg_t *msg)
     unsigned i;
 
     switch (msg->type) {
-    case HARFA_MSG_HELLO:
-        return msg->sid != HARFA_SID_NONE;
     case HARFA_MSG_STRING_EVENT:
         return msg->body.string_event.string_id < HARFA_STRING_COUNT;
     case HARFA_MSG_CONFIG_STATE:
@@ -117,7 +115,6 @@ harfa_status_t harfa_decode(const uint8_t *frame, size_t frame_len, harfa_msg_t 
     memset(out, 0, sizeof(*out));
     out->type = (harfa_msg_type_t)frame[HARFA_OFF_TYPE];
     out->seq = frame[HARFA_OFF_SEQ];
-    out->sid = frame[HARFA_OFF_SID];
     p = frame + HARFA_HEADER_SIZE;
 
     switch (out->type) {
@@ -272,7 +269,6 @@ size_t harfa_encode(const harfa_msg_t *msg, uint8_t *buf, size_t buf_size)
     buf[HARFA_OFF_VER] = HARFA_PROTO_VERSION_MAJOR;
     buf[HARFA_OFF_TYPE] = (uint8_t)msg->type;
     buf[HARFA_OFF_SEQ] = msg->seq;
-    buf[HARFA_OFF_SID] = msg->sid;
     buf[HARFA_OFF_LEN] = (uint8_t)len;
     memcpy(buf + HARFA_HEADER_SIZE, payload, len);
     return HARFA_HEADER_SIZE + len;
@@ -309,7 +305,6 @@ const char *harfa_status_name(uint8_t status)
     case HARFA_STATUS_NOT_READY: return "NOT_READY";
     case HARFA_STATUS_BUSY: return "BUSY";
     case HARFA_STATUS_INTERNAL: return "INTERNAL";
-    case HARFA_STATUS_STALE_SESSION: return "STALE_SESSION";
     default: return NULL;
     }
 }

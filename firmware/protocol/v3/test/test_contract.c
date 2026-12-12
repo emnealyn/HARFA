@@ -112,7 +112,6 @@ static int expected_message(const cJSON *d, harfa_msg_t *m)
         return 0;
     }
     m->seq = (uint8_t)num(d, "seq");
-    m->sid = (uint8_t)num(d, "sid");
 
     switch (m->type) {
     case HARFA_MSG_HELLO:
@@ -184,7 +183,7 @@ static int expected_message(const cJSON *d, harfa_msg_t *m)
 
 static int messages_equal(const harfa_msg_t *a, const harfa_msg_t *b)
 {
-    if (a->type != b->type || a->seq != b->seq || a->sid != b->sid) {
+    if (a->type != b->type || a->seq != b->seq) {
         return 0;
     }
     switch (a->type) {
@@ -355,14 +354,6 @@ static int check_encode_guards(void)
     }
 
     memset(&m, 0, sizeof(m));
-    m.type = HARFA_MSG_HELLO;
-    m.sid = HARFA_SID_NONE;
-    if (harfa_encode(&m, buf, sizeof(buf)) != 0) {
-        printf("FAIL encode_guard_hello_sid_zero\n");
-        ok = 0;
-    }
-
-    memset(&m, 0, sizeof(m));
     m.type = HARFA_MSG_LESSON_PAUSE;
     m.body.lesson_pause.paused = 2u;
     if (harfa_encode(&m, buf, sizeof(buf)) != 0) {
@@ -372,9 +363,13 @@ static int check_encode_guards(void)
 
     memset(&m, 0, sizeof(m));
     m.type = (harfa_msg_type_t)HARFA_WITHDRAWN_MSG_ACK;
-    m.sid = 1u;
     if (harfa_encode(&m, buf, sizeof(buf)) != 0) {
         printf("FAIL encode_guard_withdrawn_ack\n");
+        ok = 0;
+    }
+
+    if (harfa_status_name(HARFA_WITHDRAWN_STATUS_STALE_SESSION) != NULL) {
+        printf("FAIL withdrawn_stale_session_has_name\n");
         ok = 0;
     }
 
