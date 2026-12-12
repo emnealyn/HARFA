@@ -48,7 +48,6 @@ object HarpCodec {
             .u8(VERSION_MAJOR)
             .u8(message.type.code)
             .u8(message.seq)
-            .u8(message.sid)
             .u8(body.size)
             .toByteArray()
         return header + body
@@ -61,7 +60,6 @@ object HarpCodec {
         val ver = reader.u8()
         val typeCode = reader.u8()
         val seq = reader.u8()
-        val sid = reader.u8()
         val len = reader.u8()
 
         if (ver != VERSION_MAJOR) return DecodeResult.Failure(StatusCode.UNSUPPORTED_VERSION)
@@ -73,10 +71,9 @@ object HarpCodec {
         if (len < type.minPayloadSize) return DecodeResult.Failure(StatusCode.MALFORMED)
 
         val message = when (type) {
-            MessageType.HELLO -> HarpMessage.Hello(seq, sid, reader.u8(), reader.u8())
+            MessageType.HELLO -> HarpMessage.Hello(seq, reader.u8(), reader.u8())
             MessageType.DEVICE_INFO -> HarpMessage.DeviceInfo(
                 seq = seq,
-                sid = sid,
                 protoMajor = reader.u8(),
                 protoMinor = reader.u8(),
                 fwMajor = reader.u8(),
@@ -87,29 +84,27 @@ object HarpCodec {
                 caps = reader.u16() and Capabilities.KNOWN_MASK,
                 deviceId = reader.u32()
             )
-            MessageType.STATE_REQUEST -> HarpMessage.StateRequest(seq, sid, reader.u8() and StateRequestFlags.KNOWN_MASK)
-            MessageType.ERROR -> HarpMessage.Error(seq, sid, reader.u8(), reader.u8(), reader.u8())
+            MessageType.STATE_REQUEST -> HarpMessage.StateRequest(seq, reader.u8() and StateRequestFlags.KNOWN_MASK)
+            MessageType.ERROR -> HarpMessage.Error(seq, reader.u8(), reader.u8(), reader.u8())
             MessageType.BATTERY_STATE -> HarpMessage.BatteryState(
                 seq = seq,
-                sid = sid,
                 percent = reader.u8(),
                 millivolts = reader.u16(),
                 flags = reader.u8() and BatteryFlags.KNOWN_MASK
             )
-            MessageType.STRING_EVENT -> HarpMessage.StringEvent(seq, sid, reader.u8(), reader.u8(), reader.u16())
+            MessageType.STRING_EVENT -> HarpMessage.StringEvent(seq, reader.u8(), reader.u8(), reader.u16())
             MessageType.CONFIG_STATE -> HarpMessage.ConfigState(
                 seq = seq,
-                sid = sid,
                 octaveShift = reader.u8() - 1,
                 lever = List(LEVER_COUNT) { reader.u8() - 1 },
                 baseOctave = reader.u8()
             )
-            MessageType.LED_SET -> HarpMessage.LedSet(seq, sid, reader.u16(), reader.u8())
-            MessageType.LESSON_START -> HarpMessage.LessonStart(seq, sid, reader.u16())
-            MessageType.LESSON_STEP -> HarpMessage.LessonStep(seq, sid, reader.u16(), reader.u16())
-            MessageType.LESSON_RESULT -> HarpMessage.LessonResult(seq, sid, reader.u8())
-            MessageType.LESSON_END -> HarpMessage.LessonEnd(seq, sid)
-            MessageType.LESSON_PAUSE -> HarpMessage.LessonPause(seq, sid, reader.u8())
+            MessageType.LED_SET -> HarpMessage.LedSet(seq, reader.u16(), reader.u8())
+            MessageType.LESSON_START -> HarpMessage.LessonStart(seq, reader.u16())
+            MessageType.LESSON_STEP -> HarpMessage.LessonStep(seq, reader.u16(), reader.u16())
+            MessageType.LESSON_RESULT -> HarpMessage.LessonResult(seq, reader.u8())
+            MessageType.LESSON_END -> HarpMessage.LessonEnd(seq)
+            MessageType.LESSON_PAUSE -> HarpMessage.LessonPause(seq, reader.u8())
         }
 
         return if (hasValidArguments(message)) {
@@ -123,7 +118,6 @@ object HarpCodec {
         if (frame.isEmpty()) null else frame[0].toInt() and 0xFF
 
     private fun hasValidArguments(message: HarpMessage): Boolean = when (message) {
-        is HarpMessage.Hello -> message.sid != SessionIds.NONE
         is HarpMessage.StringEvent -> message.stringId < STRING_COUNT
         is HarpMessage.ConfigState ->
             message.octaveShift in -1..1 &&

@@ -6,8 +6,8 @@ object HarpProtocol {
     const val VERSION_MAJOR = 3
     const val VERSION_MINOR = 0
 
-    const val HEADER_SIZE = 5
-    const val MAX_PAYLOAD_SIZE = 15
+    const val HEADER_SIZE = 4
+    const val MAX_PAYLOAD_SIZE = 16
     const val MAX_FRAME_SIZE = HEADER_SIZE + MAX_PAYLOAD_SIZE
 
     const val STRING_COUNT = 15
@@ -50,11 +50,12 @@ enum class StatusCode(val code: Int) {
     INVALID_ARGUMENT(0x04),
     NOT_READY(0x05),
     BUSY(0x06),
-    INTERNAL(0x07),
-    STALE_SESSION(0x08);
+    INTERNAL(0x07);
 
     companion object {
         const val MAX_CODE = AttErrors.APPLICATION_ERROR_MAX - AttErrors.APPLICATION_ERROR_BASE
+
+        val WITHDRAWN_CODES: Set<Int> = setOf(0x08)
 
         fun fromCode(code: Int): StatusCode? = entries.firstOrNull { it.code == code }
     }
@@ -124,12 +125,6 @@ object LessonResultCode {
 object LessonPauseCode {
     const val RESUME = 0x00
     const val PAUSE = 0x01
-}
-
-object SessionIds {
-    const val NONE = 0x00
-    const val MIN = 0x01
-    const val MAX = 0xFF
 }
 
 object BatteryPercent {

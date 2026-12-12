@@ -44,6 +44,20 @@ class HarpCodecTest {
     }
 
     @Test
+    fun withdrawnStatusCodeIsNotReused() {
+        StatusCode.WITHDRAWN_CODES.forEach { assertNull(StatusCode.fromCode(it)) }
+    }
+
+    @Test
+    fun helloEncodesWithFourByteHeader() {
+        val frame = HarpCodec.encode(
+            HarpMessage.Hello(seq = 0, protoMajor = HarpProtocol.VERSION_MAJOR, protoMinor = HarpProtocol.VERSION_MINOR)
+        )
+
+        assertEquals(HarpProtocol.HEADER_SIZE + 2, frame.size)
+    }
+
+    @Test
     fun frameVersionReadsFirstByteOfForeignFrame() {
         val v2Error = byteArrayOf(0x02, 0x11, 0x00, 0x00, 0x03, 0x01, 0x00, 0x01)
 
@@ -70,38 +84,21 @@ class HarpCodecTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun encodeRejectsStringOutOfRange() {
-        HarpCodec.encode(HarpMessage.StringEvent(seq = 0, sid = 1, stringId = 15, midi = 62, tMs = 0))
+        HarpCodec.encode(HarpMessage.StringEvent(seq = 0, stringId = 15, midi = 62, tMs = 0))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun encodeRejectsLedMaskOutsideStrings() {
-        HarpCodec.encode(HarpMessage.LedSet(seq = 0, sid = 1, mask = 0x8000, mode = LedMode.STEADY))
+        HarpCodec.encode(HarpMessage.LedSet(seq = 0, mask = 0x8000, mode = LedMode.STEADY))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun encodeRejectsSeqOutsideU8() {
-        HarpCodec.encode(HarpMessage.LessonEnd(seq = 256, sid = 1))
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun encodeRejectsSidOutsideU8() {
-        HarpCodec.encode(HarpMessage.LessonEnd(seq = 0, sid = 256))
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun encodeRejectsHelloWithoutSession() {
-        HarpCodec.encode(
-            HarpMessage.Hello(
-                seq = 0,
-                sid = SessionIds.NONE,
-                protoMajor = HarpProtocol.VERSION_MAJOR,
-                protoMinor = HarpProtocol.VERSION_MINOR
-            )
-        )
+        HarpCodec.encode(HarpMessage.LessonEnd(seq = 256))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun encodeRejectsUnknownPauseValue() {
-        HarpCodec.encode(HarpMessage.LessonPause(seq = 0, sid = 1, paused = 2))
+        HarpCodec.encode(HarpMessage.LessonPause(seq = 0, paused = 2))
     }
 }
