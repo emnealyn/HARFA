@@ -163,7 +163,7 @@ STM32WB55 nie przechowuje utworu ani nie duplikuje logiki przechodzenia między 
   zwykłej gry.
 * STM32WB55 nie przechowuje katalogu utworów ani postępu użytkownika.
 * Protokół BLE musi obsługiwać handshake, wersję protokołu, możliwości instrumentu,
-  mapowanie `StringId`, zdarzenia zagrania, komendy LED, identyfikator sesji,
+  mapowanie `StringId`, zdarzenia zagrania, komendy LED, rozdzielenie sesji,
   potwierdzenia i błędy.
 * Komendy lekcji z poprzedniej sesji nie mogą zmienić stanu LED po ponownym połączeniu.
 * Aplikacja nie zapisuje kroku jako ukończonego bez zdarzenia potwierdzonego przez
