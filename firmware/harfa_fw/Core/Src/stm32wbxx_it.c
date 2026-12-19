@@ -22,6 +22,7 @@
 #include "stm32wbxx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "harfa_board.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -223,7 +224,7 @@ void EXTI0_IRQHandler(void)
   /* USER CODE END EXTI0_IRQn 0 */
   HAL_GPIO_EXTI_IRQHandler(BUTTON_SW2_PIN);
   /* USER CODE BEGIN EXTI0_IRQn 1 */
-
+  harfa_board_on_button_irq(1u);
   /* USER CODE END EXTI0_IRQn 1 */
 }
 
@@ -237,7 +238,7 @@ void EXTI1_IRQHandler(void)
   /* USER CODE END EXTI1_IRQn 0 */
   HAL_GPIO_EXTI_IRQHandler(BUTTON_SW3_PIN);
   /* USER CODE BEGIN EXTI1_IRQn 1 */
-
+  harfa_board_on_button_irq(2u);
   /* USER CODE END EXTI1_IRQn 1 */
 }
 
@@ -251,7 +252,7 @@ void EXTI4_IRQHandler(void)
   /* USER CODE END EXTI4_IRQn 0 */
   HAL_GPIO_EXTI_IRQHandler(BUTTON_SW1_PIN);
   /* USER CODE BEGIN EXTI4_IRQn 1 */
-
+  harfa_board_on_button_irq(0u);
   /* USER CODE END EXTI4_IRQn 1 */
 }
 
