@@ -3,10 +3,14 @@
 #include "app_common.h"
 #include "ble.h"
 #include "custom_stm.h"
+#include "harfa_board.h"
+#include "harfa_device.h"
 #include "harfa_link.h"
+#include "harfa_session.h"
 #include "stm32_seq.h"
 
 static harfa_link_t link_state;
+static harfa_session_t session;
 
 static void schedule_tx(void){
     UTIL_SEQ_SetTask(1u << CFG_TASK_HARFA_TX_ID, CFG_SCH_PRIO_0);
@@ -28,16 +32,22 @@ static void tx_task(void){
 }
 
 void harfa_port_init(void){
-    harfa_link_init(&link_state);
+    const harfa_session_config_t cfg = {
+        .device_info = harfa_device_info(),
+        .get_config = harfa_board_get_config,
+        .get_battery = harfa_board_get_battery,
+    };
+
+    harfa_session_init(&session, &link_state, &cfg);
     UTIL_SEQ_RegTask(1u << CFG_TASK_HARFA_TX_ID, UTIL_SEQ_RFU, tx_task);
 }
 
 void harfa_port_on_connect(void){
-    harfa_link_on_connect(&link_state);
+    harfa_session_on_connect(&session);
 }
 
 void harfa_port_on_disconnect(void){
-    harfa_link_on_disconnect(&link_state);
+    harfa_session_on_disconnect(&session);
 }
 
 void harfa_port_on_cccd(bool enabled){
@@ -45,7 +55,7 @@ void harfa_port_on_cccd(bool enabled){
 }
 
 void harfa_port_on_rx_write(uint16_t conn_handle, uint16_t attr_handle, const uint8_t *data, uint8_t len){
-    uint8_t att = harfa_link_on_rx(&link_state, data, len);
+    uint8_t att = harfa_session_on_rx(&session, data, len);
 
     aci_gatt_write_resp(conn_handle, attr_handle, att != 0u ? 1u : 0u, att, 0, NULL);
     schedule_tx();

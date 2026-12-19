@@ -46,7 +46,10 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/../protocol/v3/harfa_proto.c
     ${CMAKE_SOURCE_DIR}/../transport/harfa_link.c
+    ${CMAKE_SOURCE_DIR}/../session/harfa_session.c
+    ${CMAKE_SOURCE_DIR}/../session/harfa_tuning.c
     ${CMAKE_SOURCE_DIR}/App/harfa_ble_port.c
+    ${CMAKE_SOURCE_DIR}/App/harfa_board.c
     ${CMAKE_SOURCE_DIR}/App/harfa_device.c
 )
 
@@ -54,6 +57,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/../protocol/v3
     ${CMAKE_SOURCE_DIR}/../transport
+    ${CMAKE_SOURCE_DIR}/../session
     ${CMAKE_SOURCE_DIR}/App
 )
 

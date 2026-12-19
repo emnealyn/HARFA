@@ -51,40 +51,6 @@ static uint8_t queued_seq(const harfa_link_t *l, unsigned index)
     return l->queue[index].data[HARFA_OFF_SEQ];
 }
 
-static void test_rx_responses(void)
-{
-    static const uint8_t hello[] = {0x03, 0x01, 0x00, 0x02, 0x03, 0x00};
-    static const uint8_t unknown[] = {0x03, 0x99, 0x00, 0x00};
-    static const uint8_t bad_len[] = {0x03, 0x01, 0x00, 0x05, 0x03, 0x00};
-    static const uint8_t too_long[HARFA_MAX_FRAME_SIZE + 1] = {0x03, 0x01, 0x00, 0x11};
-    harfa_link_t l = ready_link();
-
-    CHECK(harfa_link_on_rx(&l, hello, 0) == 0x83);
-    CHECK(harfa_link_on_rx(&l, hello, 3) == 0x83);
-    CHECK(harfa_link_on_rx(&l, bad_len, sizeof(bad_len)) == 0x83);
-    CHECK(harfa_link_on_rx(&l, too_long, sizeof(too_long)) == 0x83);
-    CHECK(harfa_link_on_rx(&l, unknown, sizeof(unknown)) == 0x82);
-    CHECK(harfa_link_on_rx(&l, hello, sizeof(hello)) == 0x85);
-    CHECK(l.count == 0);
-}
-
-static void test_unsupported_version(void)
-{
-    static const uint8_t old_hello[] = {0x02, 0x01, 0x07, 0x00};
-    static const uint8_t expected[] = {0x03, 0x11, 0x00, 0x03, 0x01, 0x07, 0x01};
-    const harfa_link_frame_t *frame;
-    harfa_link_t l = ready_link();
-
-    CHECK(harfa_link_on_rx(&l, old_hello, sizeof(old_hello)) == 0x81);
-    frame = harfa_link_peek(&l);
-    CHECK(frame != NULL && frame->len == sizeof(expected) &&
-          memcmp(frame->data, expected, sizeof(expected)) == 0);
-
-    harfa_link_on_cccd(&l, false);
-    CHECK(harfa_link_on_rx(&l, old_hello, sizeof(old_hello)) == 0x81);
-    CHECK(l.count == 0);
-}
-
 static void test_queue_order(void)
 {
     harfa_link_t l = ready_link();
@@ -167,6 +133,26 @@ static void test_disconnect_clears_cccd(void)
     CHECK(!l.notify_enabled);
 }
 
+static void test_reset_session_keeps_connection(void)
+{
+    harfa_link_t l = ready_link();
+
+    CHECK(send_string(&l, 1));
+    CHECK(send_battery(&l));
+    harfa_link_on_tx_busy(&l);
+    harfa_link_reset_session(&l);
+    CHECK(l.count == 0);
+    CHECK(l.connected);
+    CHECK(l.notify_enabled);
+    CHECK(l.tx_blocked);
+
+    CHECK(send_battery(&l));
+    CHECK(queued_seq(&l, 0) == 0);
+    CHECK(harfa_link_peek(&l) == NULL);
+    harfa_link_on_tx_pool_available(&l);
+    CHECK(harfa_link_peek(&l) != NULL);
+}
+
 static void test_tx_busy_keeps_frames(void)
 {
     const harfa_link_frame_t *frame;
@@ -204,13 +190,12 @@ static void test_adv_name(void)
 
 int main(void)
 {
-    test_rx_responses();
-    test_unsupported_version();
     test_queue_order();
     test_overflow_drops_oldest_string_event();
     test_invalid_message_changes_nothing();
     test_seq_wraps_and_resets();
     test_disconnect_clears_cccd();
+    test_reset_session_keeps_connection();
     test_tx_busy_keeps_frames();
     test_adv_name();
 
