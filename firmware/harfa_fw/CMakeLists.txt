@@ -44,12 +44,17 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    # Add user sources here
+    ${CMAKE_SOURCE_DIR}/../protocol/v3/harfa_proto.c
+    ${CMAKE_SOURCE_DIR}/../transport/harfa_link.c
+    ${CMAKE_SOURCE_DIR}/App/harfa_ble_port.c
+    ${CMAKE_SOURCE_DIR}/App/harfa_device.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
-    # Add user defined include paths
+    ${CMAKE_SOURCE_DIR}/../protocol/v3
+    ${CMAKE_SOURCE_DIR}/../transport
+    ${CMAKE_SOURCE_DIR}/App
 )
 
 # Add project symbols (macros)

@@ -23,7 +23,7 @@
 #include "custom_stm.h"
 
 /* USER CODE BEGIN Includes */
-
+#include "harfa_ble_port.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -213,7 +213,10 @@ static SVCCTL_EvtAckStatus_t Custom_STM_Event_Handler(void *Event)
             return_value = SVCCTL_EvtAckFlowEnable;
             /* Allow or reject a write request from a client using aci_gatt_write_resp(...) function */
             /*USER CODE BEGIN CUSTOM_STM_Service_1_Char_1_ACI_GATT_WRITE_PERMIT_REQ_VSEVT_CODE */
-
+            harfa_port_on_rx_write(write_perm_req->Connection_Handle,
+                        write_perm_req->Attribute_Handle,
+                        write_perm_req->Data,
+                        write_perm_req->Data_Length);
             /*USER CODE END CUSTOM_STM_Service_1_Char_1_ACI_GATT_WRITE_PERMIT_REQ_VSEVT_CODE*/
           } /*if (write_perm_req->Attribute_Handle == (CustomContext.CustomRxHdle + CHARACTERISTIC_VALUE_ATTRIBUTE_OFFSET))*/
 
@@ -238,7 +241,9 @@ static SVCCTL_EvtAckStatus_t Custom_STM_Event_Handler(void *Event)
         }
 
         /* USER CODE BEGIN BLECORE_EVT */
-
+        case ACI_GATT_TX_POOL_AVAILABLE_VSEVT_CODE:
+          harfa_port_on_tx_pool_available();
+          break;
         /* USER CODE END BLECORE_EVT */
         default:
           /* USER CODE BEGIN EVT_DEFAULT */

@@ -1,0 +1,66 @@
+#include "harfa_ble_port.h"
+
+#include "app_common.h"
+#include "ble.h"
+#include "custom_stm.h"
+#include "harfa_link.h"
+#include "stm32_seq.h"
+
+static harfa_link_t link_state;
+
+static void schedule_tx(void){
+    UTIL_SEQ_SetTask(1u << CFG_TASK_HARFA_TX_ID, CFG_SCH_PRIO_0);
+}
+
+static void tx_task(void){
+    const harfa_link_frame_t *frame;
+
+    while ((frame = harfa_link_peek(&link_state)) != NULL){
+        tBleStatus ret = Custom_STM_App_Update_Char_Variable_Length(
+            CUSTOM_STM_TX, (uint8_t *)frame->data, frame->len);
+
+        if (ret == BLE_STATUS_INSUFFICIENT_RESOURCES){
+            harfa_link_on_tx_busy(&link_state);
+            return;
+        }
+        harfa_link_pop(&link_state);
+    }
+}
+
+void harfa_port_init(void){
+    harfa_link_init(&link_state);
+    UTIL_SEQ_RegTask(1u << CFG_TASK_HARFA_TX_ID, UTIL_SEQ_RFU, tx_task);
+}
+
+void harfa_port_on_connect(void){
+    harfa_link_on_connect(&link_state);
+}
+
+void harfa_port_on_disconnect(void){
+    harfa_link_on_disconnect(&link_state);
+}
+
+void harfa_port_on_cccd(bool enabled){
+    harfa_link_on_cccd(&link_state, enabled);
+}
+
+void harfa_port_on_rx_write(uint16_t conn_handle, uint16_t attr_handle, const uint8_t *data, uint8_t len){
+    uint8_t att = harfa_link_on_rx(&link_state, data, len);
+
+    aci_gatt_write_resp(conn_handle, attr_handle, att != 0u ? 1u : 0u, att, 0, NULL);
+    schedule_tx();
+}
+
+void harfa_port_on_tx_pool_available(void){
+    harfa_link_on_tx_pool_available(&link_state);
+    schedule_tx();
+}
+
+bool harfa_port_send(const harfa_msg_t *msg){
+    bool queued = harfa_link_send(&link_state, msg);
+
+    if (queued){
+        schedule_tx();
+    }
+    return queued;
+}
