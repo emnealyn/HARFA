@@ -28,6 +28,7 @@ static void tx_task(void){
             return;
         }
         harfa_link_pop(&link_state);
+        harfa_session_poll(&session, HAL_GetTick());
     }
 }
 
@@ -36,6 +37,8 @@ void harfa_port_init(void){
         .device_info = harfa_device_info(),
         .get_config = harfa_board_get_config,
         .get_battery = harfa_board_get_battery,
+        .set_leds = harfa_board_set_leds,
+        .lesson_feedback = harfa_board_lesson_feedback,
     };
 
     harfa_session_init(&session, &link_state, &cfg);
@@ -52,10 +55,11 @@ void harfa_port_on_disconnect(void){
 
 void harfa_port_on_cccd(bool enabled){
     harfa_link_on_cccd(&link_state, enabled);
+    harfa_port_poll();
 }
 
 void harfa_port_on_rx_write(uint16_t conn_handle, uint16_t attr_handle, const uint8_t *data, uint8_t len){
-    uint8_t att = harfa_session_on_rx(&session, data, len);
+    uint8_t att = harfa_session_on_rx(&session, data, len, HAL_GetTick());
 
     aci_gatt_write_resp(conn_handle, attr_handle, att != 0u ? 1u : 0u, att, 0, NULL);
     schedule_tx();
@@ -66,11 +70,25 @@ void harfa_port_on_tx_pool_available(void){
     schedule_tx();
 }
 
-bool harfa_port_send(const harfa_msg_t *msg){
-    bool queued = harfa_link_send(&link_state, msg);
+void harfa_port_string_played(uint8_t string_id, uint16_t t_ms){
+    harfa_session_string_played(&session, string_id, t_ms);
+    schedule_tx();
+}
 
-    if (queued){
-        schedule_tx();
-    }
-    return queued;
+void harfa_port_hardware_error(void){
+    harfa_session_hardware_error(&session);
+    schedule_tx();
+}
+
+void harfa_port_config_changed(void){
+    harfa_port_poll();
+}
+
+void harfa_port_battery_changed(void){
+    harfa_port_poll();
+}
+
+void harfa_port_poll(void){
+    harfa_session_poll(&session, HAL_GetTick());
+    schedule_tx();
 }
