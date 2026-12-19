@@ -33,10 +33,10 @@ Stan oprogramowania CPU2 na płytce deweloperskiej (odczyt z tablicy informacyjn
 
 | Składnik | Wersja |
 |---|---|
-| FUS | 1.2.0 |
-| Stos bezprzewodowy | 1.13.2, typ: pełny stos BLE (`stm32wb5x_BLE_Stack_full_fw.bin`) |
+| FUS | 2.2.0 |
+| Stos bezprzewodowy | 1.25.0, typ: pełny stos BLE (`stm32wb5x_BLE_Stack_full_fw.bin`) |
 
-Stos 1.13.2 jest fabryczny i starszy niż pakiet FW_WB 1.25.0, z którego wygenerowano kod. Konfiguracja opisana w tym dokumencie działa z nim poprawnie. ST zaleca zgodność wersji, więc przy problemach z nowszymi funkcjami BLE należy zaktualizować stos do 1.25.0 (patrz sekcja 11).
+**Firmware wymaga stosu 1.25.0 na CPU2.** Wersja stosu musi odpowiadać pakietowi FW_WB, z którego wygenerowano kod. Płytka deweloperska miała fabrycznie FUS 1.2.0 i stos 1.13.2; zaktualizowano ją w HARFA-55 (procedura w sekcji 12). Ze stosem 1.13.2 odpowiedź na zapis do RX nie dociera do telefonu: zapis kończy się po kilku sekundach błędem 133, a potem połączenie się zrywa.
 
 ## 3. Zegary (Clock Configuration)
 
@@ -163,9 +163,16 @@ Niezmieniane, zapisane dla porządku:
 |---|---|---|---|
 | `Core/Src/main.c` | `USER CODE BEGIN WHILE` | usunięte demonstracyjne mruganie LED z `HAL_Delay(250)` | trzy opóźnienia po 250 ms w każdym obiegu pętli opóźniały obsługę zdarzeń BLE (`MX_APPE_Process`) o 750 ms |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN PV` | bufor `a_ScanRspData[12]` | dane odpowiedzi na skanowanie |
-| `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN Adv_Request_1` | składanie nazwy `HARFA-XXXX` i `hci_le_set_scan_response_data` | wymaganie protokołu 3.0 (sekcja wykrywania) |
+| `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN Adv_Request_1` | nazwa `HARFA-XXXX` z `harfa_format_adv_name` i `harfa_device_id`, `hci_le_set_scan_response_data` | wymaganie protokołu 3.0 (sekcja wykrywania) |
+| `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN BLUE_EVT` | `aci_gap_allow_rebond` po `ACI_GAP_BOND_LOST` | ponowne parowanie, gdy telefon usunął harfę z listy urządzeń |
+| `STM32_WPAN/App/custom_stm.c` | `..._ACI_GATT_WRITE_PERMIT_REQ_VSEVT_CODE` | `harfa_port_on_rx_write` | odbiór ramki z RX i odpowiedź ATT |
+| `STM32_WPAN/App/custom_stm.c` | `USER CODE BEGIN BLECORE_EVT` | `harfa_port_on_tx_pool_available` | wznowienie wysyłania, gdy stos zwolni bufory |
+| `STM32_WPAN/App/custom_app.c` | init, połączenie, rozłączenie, CCCD na TX | wywołania `harfa_port_*` | przekazanie stanu połączenia do transportu |
+| `Core/Inc/app_conf.h` | `CFG_Task_Id_With_HCI_Cmd_t` | `CFG_TASK_HARFA_TX_ID` | zadanie sequencera wysyłające ramki |
 
-**Nazwa `HARFA-XXXX`:** `XXXX` to młodsze 16 bitów `device_id` zapisane czterema wielkimi cyframi szesnastkowymi. Przyjęto `device_id` = UDN chipa (`LL_FLASH_GetUDN()`), czyli ten sam numer, z którego wyprowadzany jest adres BLE. Płytka deweloperska ma UDN `0x00D6569C`, więc nazywa się `HARFA-569C`. Komunikat `DEVICE_INFO` musi w przyszłości zwracać tę samą wartość `device_id`.
+Pliki `harfa_proto.c`, `harfa_link.c`, `harfa_ble_port.c` i `harfa_device.c` oraz ich katalogi nagłówków są dopisane w `CMakeLists.txt`.
+
+**Nazwa `HARFA-XXXX`:** `XXXX` to młodsze 16 bitów `device_id` zapisane czterema wielkimi cyframi szesnastkowymi. Przyjęto `device_id` = UDN chipa (`LL_FLASH_GetUDN()`), czyli ten sam numer, z którego wyprowadzany jest adres BLE. Płytka deweloperska ma UDN `0x00D6569C`, więc nazywa się `HARFA-569C`. Wartość zwraca funkcja `harfa_device_id()` z `App/harfa_device.c`. Komunikat `DEVICE_INFO` nie jest jeszcze wysyłany; przy jego implementacji należy użyć tej samej funkcji, żeby numer zgadzał się z nazwą.
 
 Nazwa trafia do odpowiedzi na skanowanie (Scan Response), a nie do pakietu rozgłoszeniowego, bo ten ma 31 B: flagi (3 B) i UUID usługi (18 B) zajmują 21 B, a nazwa wymaga kolejnych 12 B. Funkcja `Adv_Request` jest wywoływana przy starcie i po każdym rozłączeniu, więc nazwa jest ustawiana przy każdym wznowieniu rozgłaszania. W CubeMX nie da się tego skonfigurować, bo nazwa jest inna dla każdej płytki.
 
@@ -198,7 +205,58 @@ Ostrzeżenie `File corrupted. Two or more segments define the same memory zone` 
 
 ## 11. Znane ograniczenia i dalsze kroki
 
-- **Zapis do RX nie jest jeszcze obsługiwany.** Blok `USER CODE` dla `ACI_GATT_WRITE_PERMIT_REQ` w `custom_stm.c` jest pusty, więc stos czeka na odpowiedź aplikacji i połączenie się zawiesza. Do zrobienia razem z kodekiem `firmware/protocol/v3` (HARFA-57): dekodowanie ramki i `aci_gatt_write_resp`.
-- **Wersja stosu BLE na CPU2** (1.13.2) jest starsza niż pakiet FW_WB (1.25.0). Aktualizacja wymaga pełnego STM32CubeProgrammer: wersja z bundla VS Code nie zawiera pliku `0x495_FUS_Operator.bin` potrzebnego do `-startfus`. Binarki stosu są w `STM32Cube_FW_WB_V1.25.0/Projects/STM32WB_Copro_Wireless_Binaries/STM32WB5x/`.
+- **Komendy nie są jeszcze obsługiwane.** Każda poprawna ramka dostaje odpowiedź `NOT_READY` (ATT `0x85`, czyli 133 w nRF Connect). Logika sesji i komend to osobne zadanie.
+- **Ponowne parowanie** jest dozwolone dla każdego telefonu, który był już sparowany z harfą. Do ponownej oceny razem z obsługą listy zapamiętanych urządzeń.
 - **Nazwa GAP** (`HARFA`) różni się od nazwy w skanowaniu (`HARFA-XXXX`). Protokół tego nie reguluje; po połączeniu część telefonów pokazuje nazwę GAP.
 - Limit zapamiętanych urządzeń (co najmniej 4, usuwanie najdawniej używanego) nie jest jeszcze zaimplementowany.
+
+## 12. Aktualizacja stosu BLE na CPU2
+
+Potrzebna dla każdej płytki ze stosem innym niż 1.25.0. Wymaga pełnego STM32CubeProgrammer: wersje z VS Code i STM32CubeIDE nie zawierają `0x495_FUS_Operator.bin`.
+
+**Uwaga:** nie odłączać płytki w trakcie, nie włączać Anti-Rollback (nieodwracalne). Adresy dotyczą wyłącznie układu z 1 MB Flash i pakietu FW_WB 1.25.0; dla innych należy je odczytać z `Release_Notes.html` obok binarek.
+
+```powershell
+$cli = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe"
+$bin = "$env:USERPROFILE\STM32Cube\Repository\STM32Cube_FW_WB_V1.25.0\Projects\STM32WB_Copro_Wireless_Binaries\STM32WB5x"
+```
+
+| Krok | Polecenie |
+|---|---|
+| 1. Uruchomienie FUS | `& $cli -c port=swd -startfus` |
+| 2. Odczyt wersji FUS | `& $cli -c port=swd mode=HOTPLUG -r32 0x20030030 1` |
+| 3. Usunięcie starego stosu | `& $cli -c port=swd mode=UR -fwdelete` |
+| 4. FUS 2.2.0 | `& $cli -c port=swd mode=UR -fwupgrade "$bin\stm32wb5x_FUS_fw.bin" 0x080EE000 firstinstall=0` |
+| 5. Kontrola FUS | `& $cli -c port=swd mode=UR -fusgetstate`, potem krok 2 |
+| 6. Stos 1.25.0 | `& $cli -c port=swd mode=UR -fwupgrade "$bin\stm32wb5x_BLE_Stack_full_fw.bin" 0x080D0000 firstinstall=0` |
+| 7. Uruchomienie stosu | `& $cli -c port=swd mode=UR -startwirelessstack` |
+| 8. Ponowne wgranie `harfa_fw.elf` | sekcja 10 |
+
+- Krok 4 wykonuje się tylko przy FUS 1.2.0 (`01020000`). Przy 2.2.0 (`02020000`) należy go pominąć, a starszy FUS najpierw zaktualizować do 1.2.0 według `Release_Notes.html`.
+- Do kroku 6 można przejść dopiero, gdy krok 5 pokaże `FUS_STATE_IDLE` i `02020000`.
+- Krok 8 jest konieczny, bo `-startfus` nadpisuje początek naszego firmware'u.
+- Kontrola końcowa (`-r32 0x20030028 0x20`, `mode=HOTPLUG`): pod `0x2003002C` jest `02020000`, a pod `0x20030038` wartość zaczynająca się od `0119`.
+- Po aktualizacji trzeba usunąć harfę z listy sparowanych urządzeń w telefonie i sparować ją ponownie.
+
+## 13. Transport ramek RX/TX
+
+| Plik | Rola |
+|---|---|
+| `firmware/protocol/v3/harfa_proto.c` | kodek: ramka ↔ komunikat |
+| `firmware/transport/harfa_link.c` | logika: kolejka, `seq`, stan połączenia, kody ATT; bez zależności od STM32 |
+| `firmware/harfa_fw/App/harfa_ble_port.c` | adapter: zdarzenia i funkcje stosu ST |
+
+Podział pozwala testować logikę na komputerze, bez płytki.
+
+- **Odbiór:** każdy zapis do RX od razu dostaje odpowiedź ATT. Notyfikacje wysyła osobne zadanie sequencera, więc odpowiedź zawsze wychodzi pierwsza.
+- **Kolejka:** 16 ramek. Przy przepełnieniu wypada najstarszy `STRING_EVENT`; jeśli nie ma żadnego, odrzucana jest nowa ramka.
+- **Bez włączonych notyfikacji na TX** ramki są odrzucane, a nie odkładane na później.
+- **Brak buforów w stosie:** wysyłanie czeka na `ACI_GATT_TX_POOL_AVAILABLE`, a ramki zostają w kolejce.
+- **Rozłączenie** czyści kolejkę, `seq` i stan CCCD.
+
+Testy wymagają `gcc` i `make` (Windows: MSYS2 UCRT64). Uruchamia je też workflow `firmware-ci.yml`.
+
+```bash
+make -C firmware/protocol/v3/test test
+make -C firmware/transport/test test
+```
