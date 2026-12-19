@@ -37,7 +37,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "harfa_device.h"
+#include "harfa_link.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -678,7 +679,9 @@ SVCCTL_UserEvtFlowStatus_t SVCCTL_App_Notification(void *p_Pckt)
           break;
         }
         /* USER CODE BEGIN BLUE_EVT */
-
+        case ACI_GAP_BOND_LOST_VSEVT_CODE:
+          aci_gap_allow_rebond(((aci_gap_bond_lost_event_rp0 *)p_blecore_evt->data)->Connection_Handle);
+          break;
         /* USER CODE END BLUE_EVT */
       }
       break; /* HCI_VENDOR_SPECIFIC_DEBUG_EVT_CODE */
@@ -1003,15 +1006,11 @@ static void Adv_Request(APP_BLE_ConnStatus_t NewStatus)
   }
 
 /* USER CODE BEGIN Adv_Request_1*/
-  static const char hex[] = "0123456789ABCDEF";
-  uint16_t id = (uint16_t)(LL_FLASH_GetUDN() & 0xFFFF);
-  a_ScanRspData[0] = 11;
+  char name[HARFA_ADV_NAME_LEN + 1];
+  harfa_format_adv_name(harfa_device_id(), name);
+  a_ScanRspData[0] = HARFA_ADV_NAME_LEN + 1;
   a_ScanRspData[1] = AD_TYPE_COMPLETE_LOCAL_NAME;
-  memcpy(&a_ScanRspData[2], "HARFA-", 6);
-  a_ScanRspData[8]  = hex[(id >> 12) & 0xF];
-  a_ScanRspData[9]  = hex[(id >> 8) & 0xF];
-  a_ScanRspData[10] = hex[(id >> 4) & 0xF];
-  a_ScanRspData[11] = hex[id & 0xF];
+  memcpy(&a_ScanRspData[2], name, HARFA_ADV_NAME_LEN);
   ret = hci_le_set_scan_response_data(sizeof(a_ScanRspData), a_ScanRspData);
 /* USER CODE END Adv_Request_1*/
 

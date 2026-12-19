@@ -29,7 +29,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "harfa_ble_port.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -107,13 +107,13 @@ void Custom_STM_App_Notification(Custom_STM_App_Notification_evt_t *pNotificatio
 
     case CUSTOM_STM_TX_NOTIFY_ENABLED_EVT:
       /* USER CODE BEGIN CUSTOM_STM_TX_NOTIFY_ENABLED_EVT */
-
+      harfa_port_on_cccd(true);
       /* USER CODE END CUSTOM_STM_TX_NOTIFY_ENABLED_EVT */
       break;
 
     case CUSTOM_STM_TX_NOTIFY_DISABLED_EVT:
       /* USER CODE BEGIN CUSTOM_STM_TX_NOTIFY_DISABLED_EVT */
-
+      harfa_port_on_cccd(false);
       /* USER CODE END CUSTOM_STM_TX_NOTIFY_DISABLED_EVT */
       break;
 
@@ -148,13 +148,13 @@ void Custom_APP_Notification(Custom_App_ConnHandle_Not_evt_t *pNotification)
     /* USER CODE END P2PS_CUSTOM_Notification_Custom_Evt_Opcode */
     case CUSTOM_CONN_HANDLE_EVT :
       /* USER CODE BEGIN CUSTOM_CONN_HANDLE_EVT */
-
+      harfa_port_on_connect();
       /* USER CODE END CUSTOM_CONN_HANDLE_EVT */
       break;
 
     case CUSTOM_DISCON_HANDLE_EVT :
       /* USER CODE BEGIN CUSTOM_DISCON_HANDLE_EVT */
-
+      harfa_port_on_disconnect();
       /* USER CODE END CUSTOM_DISCON_HANDLE_EVT */
       break;
 
@@ -175,7 +175,7 @@ void Custom_APP_Notification(Custom_App_ConnHandle_Not_evt_t *pNotification)
 void Custom_APP_Init(void)
 {
   /* USER CODE BEGIN CUSTOM_APP_Init */
-
+  harfa_port_init();
   /* USER CODE END CUSTOM_APP_Init */
   return;
 }
