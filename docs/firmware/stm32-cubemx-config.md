@@ -162,17 +162,20 @@ Niezmieniane, zapisane dla porządku:
 | Plik | Blok | Zmiana | Powód |
 |---|---|---|---|
 | `Core/Src/main.c` | `USER CODE BEGIN WHILE` | usunięte demonstracyjne mruganie LED z `HAL_Delay(250)` | trzy opóźnienia po 250 ms w każdym obiegu pętli opóźniały obsługę zdarzeń BLE (`MX_APPE_Process`) o 750 ms |
+| `Core/Src/stm32wbxx_it.c` | `USER CODE BEGIN EXTI0/1/4_IRQn 1` | `harfa_board_on_button_irq` | przyciski SW1–SW3; `HAL_GPIO_EXTI_Callback` w `main.c` leży poza blokami `USER CODE`, więc CubeMX go nadpisuje |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN PV` | bufor `a_ScanRspData[12]` | dane odpowiedzi na skanowanie |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN Adv_Request_1` | nazwa `HARFA-XXXX` z `harfa_format_adv_name` i `harfa_device_id`, `hci_le_set_scan_response_data` | wymaganie protokołu 3.0 (sekcja wykrywania) |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN BLUE_EVT` | `aci_gap_allow_rebond` po `ACI_GAP_BOND_LOST` | ponowne parowanie, gdy telefon usunął harfę z listy urządzeń |
 | `STM32_WPAN/App/custom_stm.c` | `..._ACI_GATT_WRITE_PERMIT_REQ_VSEVT_CODE` | `harfa_port_on_rx_write` | odbiór ramki z RX i odpowiedź ATT |
 | `STM32_WPAN/App/custom_stm.c` | `USER CODE BEGIN BLECORE_EVT` | `harfa_port_on_tx_pool_available` | wznowienie wysyłania, gdy stos zwolni bufory |
-| `STM32_WPAN/App/custom_app.c` | init, połączenie, rozłączenie, CCCD na TX | wywołania `harfa_port_*` | przekazanie stanu połączenia do transportu |
-| `Core/Inc/app_conf.h` | `CFG_Task_Id_With_HCI_Cmd_t` | `CFG_TASK_HARFA_TX_ID` | zadanie sequencera wysyłające ramki |
+| `STM32_WPAN/App/custom_app.c` | init, połączenie, rozłączenie, CCCD na TX | wywołania `harfa_port_*`, przy starcie także `harfa_board_init` | przekazanie stanu połączenia do transportu i sesji, uruchomienie zaślepek |
+| `Core/Inc/app_conf.h` | `CFG_Task_Id_With_HCI_Cmd_t` | `CFG_TASK_HARFA_TX_ID`, `CFG_TASK_HARFA_APP_ID` | zadania sequencera: wysyłanie ramek oraz obsługa przycisków, diod i timera |
 
-Pliki `harfa_proto.c`, `harfa_link.c`, `harfa_ble_port.c` i `harfa_device.c` oraz ich katalogi nagłówków są dopisane w `CMakeLists.txt`.
+Oba zadania muszą być na liście `With_HCI_Cmd`. Sequencer wstrzymuje zadania z tej listy, gdy `tx_task` czeka na odpowiedź CPU2, więc nic nie zmieni kolejki w trakcie wysyłania ramki.
 
-**Nazwa `HARFA-XXXX`:** `XXXX` to młodsze 16 bitów `device_id` zapisane czterema wielkimi cyframi szesnastkowymi. Przyjęto `device_id` = UDN chipa (`LL_FLASH_GetUDN()`), czyli ten sam numer, z którego wyprowadzany jest adres BLE. Płytka deweloperska ma UDN `0x00D6569C`, więc nazywa się `HARFA-569C`. Wartość zwraca funkcja `harfa_device_id()` z `App/harfa_device.c`. Komunikat `DEVICE_INFO` nie jest jeszcze wysyłany; przy jego implementacji należy użyć tej samej funkcji, żeby numer zgadzał się z nazwą.
+Pliki `harfa_proto.c`, `harfa_link.c`, `harfa_session.c`, `harfa_tuning.c`, `harfa_ble_port.c`, `harfa_board.c` i `harfa_device.c` oraz ich katalogi nagłówków są dopisane w `CMakeLists.txt`.
+
+**Nazwa `HARFA-XXXX`:** `XXXX` to młodsze 16 bitów `device_id` zapisane czterema wielkimi cyframi szesnastkowymi. Przyjęto `device_id` = UDN chipa (`LL_FLASH_GetUDN()`), czyli ten sam numer, z którego wyprowadzany jest adres BLE. Płytka deweloperska ma UDN `0x00D6569C`, więc nazywa się `HARFA-569C`. Wartość zwraca funkcja `harfa_device_id()` z `App/harfa_device.c`. Tej samej funkcji używa `DEVICE_INFO`, więc numer zgadza się z nazwą.
 
 Nazwa trafia do odpowiedzi na skanowanie (Scan Response), a nie do pakietu rozgłoszeniowego, bo ten ma 31 B: flagi (3 B) i UUID usługi (18 B) zajmują 21 B, a nazwa wymaga kolejnych 12 B. Funkcja `Adv_Request` jest wywoływana przy starcie i po każdym rozłączeniu, więc nazwa jest ustawiana przy każdym wznowieniu rozgłaszania. W CubeMX nie da się tego skonfigurować, bo nazwa jest inna dla każdej płytki.
 
@@ -205,7 +208,8 @@ Ostrzeżenie `File corrupted. Two or more segments define the same memory zone` 
 
 ## 11. Znane ograniczenia i dalsze kroki
 
-- **Komendy nie są jeszcze obsługiwane.** Każda poprawna ramka dostaje odpowiedź `NOT_READY` (ATT `0x85`, czyli 133 w nRF Connect). Logika sesji i komend to osobne zadanie.
+- **Diody, przyciski, strojenie i bateria to zaślepki** na Nucleo (sekcja 14). Obsługa prawdziwych czujników, dźwigni, diod i baterii to osobne zadania.
+- **Brak reakcji wizualnej na `LESSON_RESULT`.** `harfa_board_lesson_feedback` jest pusta. `COMPLETE` gasi diody.
 - **Ponowne parowanie** jest dozwolone dla każdego telefonu, który był już sparowany z harfą. Do ponownej oceny razem z obsługą listy zapamiętanych urządzeń.
 - **Nazwa GAP** (`HARFA`) różni się od nazwy w skanowaniu (`HARFA-XXXX`). Protokół tego nie reguluje; po połączeniu część telefonów pokazuje nazwę GAP.
 - Limit zapamiętanych urządzeń (co najmniej 4, usuwanie najdawniej używanego) nie jest jeszcze zaimplementowany.
@@ -243,12 +247,14 @@ $bin = "$env:USERPROFILE\STM32Cube\Repository\STM32Cube_FW_WB_V1.25.0\Projects\S
 | Plik | Rola |
 |---|---|
 | `firmware/protocol/v3/harfa_proto.c` | kodek: ramka ↔ komunikat |
-| `firmware/transport/harfa_link.c` | logika: kolejka, `seq`, stan połączenia, kody ATT; bez zależności od STM32 |
+| `firmware/transport/harfa_link.c` | kolejka TX, `seq`, stan połączenia i CCCD |
+| `firmware/session/harfa_session.c` | sesja: komendy, lekcja, zdarzenia (sekcja 14) |
+| `firmware/session/harfa_tuning.c` | numer MIDI struny dla bieżącego strojenia |
 | `firmware/harfa_fw/App/harfa_ble_port.c` | adapter: zdarzenia i funkcje stosu ST |
 
-Podział pozwala testować logikę na komputerze, bez płytki.
+Kodek, transport i sesja nie zależą od STM32, więc można je testować na komputerze, bez płytki.
 
-- **Odbiór:** każdy zapis do RX od razu dostaje odpowiedź ATT. Notyfikacje wysyła osobne zadanie sequencera, więc odpowiedź zawsze wychodzi pierwsza.
+- **Odbiór:** `harfa_port_on_rx_write` przekazuje ramkę do `harfa_session_on_rx` i od razu odsyła zwrócony kod ATT. Notyfikacje wysyła osobne zadanie sequencera, więc odpowiedź zawsze wychodzi pierwsza.
 - **Kolejka:** 16 ramek. Przy przepełnieniu wypada najstarszy `STRING_EVENT`; jeśli nie ma żadnego, odrzucana jest nowa ramka.
 - **Bez włączonych notyfikacji na TX** ramki są odrzucane, a nie odkładane na później.
 - **Brak buforów w stosie:** wysyłanie czeka na `ACI_GATT_TX_POOL_AVAILABLE`, a ramki zostają w kolejce.
@@ -259,4 +265,62 @@ Testy wymagają `gcc` i `make` (Windows: MSYS2 UCRT64). Uruchamia je też workfl
 ```bash
 make -C firmware/protocol/v3/test test
 make -C firmware/transport/test test
+make -C firmware/session/test test
 ```
+
+## 14. Sesja i zaślepki Nucleo
+
+Zachowanie sesji opisuje [specyfikacja protokołu](../protocol/ble-protocol.md) (sekcje 4, 6.2 i 8). Tu są tylko decyzje po stronie firmware.
+
+### 14.1 Interfejs dla reszty firmware
+
+| Kierunek | Funkcja | Kiedy |
+|---|---|---|
+| do BLE | `harfa_port_string_played(string_id, t_ms)` | zagranie struny |
+| do BLE | `harfa_port_config_changed()` | zmiana dźwigni lub transpozycji |
+| do BLE | `harfa_port_battery_changed()` | zmiana stanu baterii |
+| do BLE | `harfa_port_hardware_error()` | awaria sprzętu, wysyła `ERROR(INTERNAL)` |
+| do BLE | `harfa_port_poll()` | cyklicznie, wysyła odłożone ramki stanu |
+| z BLE | `harfa_board_set_leds(mask, mode)` | nowy stan diod |
+| z BLE | `harfa_board_get_config()`, `harfa_board_get_battery()` | odczyt bieżącego stanu |
+| z BLE | `harfa_board_lesson_feedback(result)` | wynik `LESSON_RESULT` |
+
+**Funkcji `harfa_port_*` nie wolno wołać z przerwania.** Przerwanie ma zapisać zdarzenie i obudzić zadanie sequencera, tak jak robią to przyciski w `harfa_board.c`.
+
+Wersja firmware, `hw_rev` i `caps` są zdefiniowane w `App/harfa_device.h`. `caps` zgłasza `CAP_LEDS`, `CAP_BATTERY` i `CAP_LESSON`.
+
+### 14.2 Decyzje
+
+- **Strojenie:** przed każdym `STRING_EVENT` sesja porównuje bieżące strojenie z ostatnio wysłanym i w razie różnicy najpierw wysyła `CONFIG_STATE`.
+- **Pełna kolejka:** niewysłane `CONFIG_STATE` i `BATTERY_STATE` są ponawiane po zwolnieniu miejsca. Struna, której strojenia nie udało się zgłosić, nie jest wysyłana, a lukę widać w `seq`.
+- **Bateria:** 30 s liczy się od ostatniego `BATTERY_STATE`, niezależnie od powodu jego wysłania. Flagę `LOW` ustawia sterownik baterii. Zmiana samego napięcia nie wysyła ramki.
+- **`LESSON_END` bez aktywnej lekcji** też gasi diody.
+- **`STATE_REQUEST` o baterię bez `CAP_BATTERY`** dostaje `OK`, a ramka jest pomijana.
+- **`BUSY` i `INTERNAL`** nie są zwracane jako odpowiedź na żadną komendę.
+
+### 14.3 Zaślepki (`App/harfa_board.c`)
+
+| Element | Zachowanie |
+|---|---|
+| LED1, LED2, LED3 | bity 0, 1 i 2 maski; pozostałe struny nie są widoczne |
+| Tryb `BLINK` | zmiana stanu co 250 ms |
+| SW1, SW2, SW3 | `STRING_EVENT` dla strun 0, 1 i 2 |
+| Strojenie | stałe, wszystko naturalne |
+| Bateria | stała: 80 %, 3900 mV, bez flag |
+
+Naciśnięcie przycisku jest zgłaszane od razu. Ze względu na drgania styków ten sam przycisk zadziała ponownie dopiero, gdy timer (co 250 ms) zobaczy, że jest puszczony. To ograniczenie dotyczy tylko zaślepki, a nie czujników strun.
+
+### 14.4 Sprawdzenie w nRF Connect
+
+Włączyć notyfikacje na TX, a potem zapisywać do RX (Write Request):
+
+| Ramka lub działanie | Oczekiwany efekt |
+|---|---|
+| `03 01 00 02 03 00` | `DEVICE_INFO`, `CONFIG_STATE`, `BATTERY_STATE` |
+| SW1 | `STRING_EVENT` struny 0, MIDI 36 |
+| `03 30 01 03 07 00 01` | migają trzy diody |
+| `03 31 02 02 03 00` | start lekcji, diody gasną |
+| `03 32 03 04 00 00 02 00` | świeci LED2 |
+| `03 35 04 01 01`, potem `03 35 05 01 00` | LED2 gaśnie, potem świeci ponownie |
+| rozłączenie | diody gasną |
+| dowolna komenda przed `HELLO` | błąd ATT `0x85` (133 w nRF Connect) |

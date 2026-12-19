@@ -29,8 +29,7 @@ void harfa_link_init(harfa_link_t *l);
 void harfa_link_on_connect(harfa_link_t *l);
 void harfa_link_on_disconnect(harfa_link_t *l);
 void harfa_link_on_cccd(harfa_link_t *l, bool enabled);
-
-uint8_t harfa_link_on_rx(harfa_link_t *l, const uint8_t *frame, size_t len);
+void harfa_link_reset_session(harfa_link_t *l);
 
 bool harfa_link_send(harfa_link_t *l, const harfa_msg_t *msg);
 const harfa_link_frame_t *harfa_link_peek(const harfa_link_t *l);

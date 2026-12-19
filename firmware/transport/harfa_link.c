@@ -1,9 +1,13 @@
 #include "harfa_link.h"
 #include <string.h>
 
-static void reset(harfa_link_t *l){
+void harfa_link_reset_session(harfa_link_t *l){
     l->count = 0;
     l->tx_seq = 0;
+}
+
+static void reset(harfa_link_t *l){
+    harfa_link_reset_session(l);
     l->notify_enabled = false;
     l->tx_blocked = false;
 }
@@ -98,25 +102,6 @@ void harfa_link_pop(harfa_link_t *l){
     if (l->count > 0){
         remove_at(l, 0);
     }
-}
-
-uint8_t harfa_link_on_rx(harfa_link_t *l, const uint8_t *frame, size_t len){
-    harfa_msg_t msg;
-    harfa_status_t status = harfa_decode(frame, len, &msg);
-
-    if (status == HARFA_STATUS_UNSUPPORTED_VERSION){
-        harfa_msg_t err = {0};
-        err.type = HARFA_MSG_ERROR;
-        err.body.error.code = HARFA_STATUS_UNSUPPORTED_VERSION;
-        err.body.error.ref_seq = frame[HARFA_OFF_SEQ];
-        err.body.error.ref_type = frame[HARFA_OFF_TYPE];
-        (void)harfa_link_send(l, &err);
-    }
-
-    if (status == HARFA_STATUS_OK){
-        status = HARFA_STATUS_NOT_READY;
-    }
-    return harfa_status_to_att_error((uint8_t)status);
 }
 
 void harfa_format_adv_name(uint32_t device_id, char out[HARFA_ADV_NAME_LEN + 1]){
