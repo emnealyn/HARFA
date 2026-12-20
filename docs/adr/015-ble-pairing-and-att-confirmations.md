@@ -131,7 +131,7 @@ Wybrano **opcję 1B**, **opcję 2C**, **opcję 3A** i **opcję 4B**. Protokół 
 | :--- | :--- |
 | **Parowanie tylko po wciśnięciu przycisku** | **Rozstrzygnięte: nie.** Harfa przyjmuje parowanie zawsze, gdy nie ma aktywnego połączenia. Sprzęt nie ma przycisku ([BOM](../bom.csv)), a przełączniki strojenia mają inną funkcję. Ryzyko jest akceptowalne: kto sparuje się z harfą, nie przejmie trwającego połączenia, a użytkownik potwierdza parowanie w systemowym oknie na własnym telefonie. |
 | **Timeout zapisu** | **Rozstrzygnięte.** Harfa MUSI odpowiedzieć na Write Request w ciągu 100 ms (komendy tylko zmieniają stan, diody są odświeżane asynchronicznie). Aplikacja czeka na callback zapisu maks. 1 s. Po tym czasie uznaje połączenie za zerwane i rozłącza się. Nie ponawia komendy, bo ATT gwarantuje dostarczenie albo rozłączenie, a wiszące żądanie blokuje każdy kolejny zapis do czasu timeoutu ATT (30 s). |
-| **Limit bondów** | **Rozstrzygnięte co do zasady, liczba w zadaniu firmware.** Harfa przechowuje co najmniej 4 bondy (kilka telefonów w domu). Przy pełnej liście przed nowym parowaniem usuwa bond najdawniej używany. Konkretna liczba zależy od miejsca w pamięci nieulotnej stosu STM32WB55 i zostanie ustalona przy implementacji firmware. |
+| **Limit bondów** | **Rozstrzygnięte.** Harfa przechowuje co najmniej 4 bondy (kilka telefonów w domu), a listą zarządza stos STM32WB55. Przy pełnej liście stos usuwa wszystkie bondy. |
 
 Szczegóły są w [specyfikacji protokołu](../protocol/ble-protocol.md) (sekcje 1.4, 2, 3, 5, 6, 8, 9).
 

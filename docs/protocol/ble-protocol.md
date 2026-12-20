@@ -59,8 +59,8 @@ Decyzja i rozważane alternatywy: [ADR 015](../adr/015-ble-pairing-and-att-confi
 - Aplikacja **POWINNA** jawnie rozpocząć bonding (na Androidzie `createBond()`) zaraz po połączeniu z niesparowaną harfą, przed wykrywaniem usług, zamiast polegać na automatycznym parowaniu po błędzie `0x05`/`0x0F`. Ze sparowaną harfą łącze jest szyfrowane zapamiętanymi kluczami bez udziału użytkownika.
 - Just Works nie chroni przed atakiem MITM w chwili parowania. Użytkownik potwierdza parowanie w systemowym oknie telefonu.
 - **Kiedy harfa przyjmuje parowanie:** zawsze, gdy nie ma aktywnego połączenia.
-- **Bondy:** harfa **MUSI** przechowywać co najmniej 4 bondy. Gdy lista jest pełna, przed nowym parowaniem **MUSI** usunąć bond najdawniej używany.
-- **Utracony bond:** jeśli jedna strona straciła klucze (np. harfa usunęła najstarszy bond), szyfrowanie zapamiętanymi kluczami się nie powiedzie. Aplikacja **POWINNA** wtedy rozłączyć się i poprosić użytkownika o usunięcie harfy z ustawień Bluetooth telefonu i ponowne sparowanie.
+- **Bondy:** harfa **MUSI** przechowywać co najmniej 4 bondy. Listą zarządza stos BLE. Gdy jest pełna, stos usuwa wszystkie bondy przed zapisaniem nowego, a pozostałe telefony trzeba sparować ponownie.
+- **Utracony bond:** jeśli jedna strona straciła klucze (np. lista bondów harfy się zapełniła i została wyczyszczona), szyfrowanie zapamiętanymi kluczami się nie powiedzie. Aplikacja **POWINNA** wtedy rozłączyć się i poprosić użytkownika o usunięcie harfy z ustawień Bluetooth telefonu i ponowne sparowanie.
 
 ---
 
