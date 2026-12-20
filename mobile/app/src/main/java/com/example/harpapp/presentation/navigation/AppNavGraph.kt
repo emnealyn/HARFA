@@ -117,11 +117,12 @@ fun AppNavGraph(
         ?.arguments
         ?.getString("songId")
 
-    LaunchedEffect(activeSongId) {
-        if (activeSongId == null) {
-            songViewModel.endSession()
-        } else {
-            songViewModel.startSession(activeSongId)
+    val isRouteKnown = currentRoute != null
+
+    LaunchedEffect(isRouteKnown, activeSongId) {
+        when {
+            activeSongId != null -> songViewModel.startSession(activeSongId)
+            isRouteKnown -> songViewModel.endSession()
         }
     }
 
