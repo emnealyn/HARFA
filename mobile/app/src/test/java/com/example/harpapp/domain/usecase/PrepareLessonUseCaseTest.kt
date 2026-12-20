@@ -43,10 +43,10 @@ class PrepareLessonUseCaseTest {
 
     @Test
     fun nutaPozaZakresemHarfyBlokujeLekcje() {
-        val result = prepareLesson(song(LyricNote("a", "C#5"), LyricNote("b", "D5")))
+        val result = prepareLesson(song(LyricNote("a", "C#6"), LyricNote("b", "D6")))
 
         assertEquals(
-            LessonValidation.Invalid(listOf(CatalogIssue(1, "D5", CatalogIssueReason.OUT_OF_RANGE))),
+            LessonValidation.Invalid(listOf(CatalogIssue(1, "D6", CatalogIssueReason.OUT_OF_RANGE))),
             result
         )
     }

@@ -23,7 +23,7 @@ data class InstrumentState(
     /**
      * Struna, która przy obecnym strojeniu wyda [pitch] (porównanie po MIDI).
      * `null` – dźwięk poza zakresem albo wymaga innego ustawienia przełączników lub transpozycji.
-     * Gdy kilka strun daje ten sam dźwięk (np. B#2 i C3), zwracana jest najniższa.
+     * Gdy kilka strun daje ten sam dźwięk (np. B#3 i C4), zwracana jest najniższa.
      */
     fun stringFor(pitch: Pitch): StringId? =
         StringId.ALL.firstOrNull { effectiveMidi(it) == pitch.midi }

@@ -2,14 +2,14 @@ package com.example.harpapp.domain.model
 
 /** Stałe układu strun harfy (docs/note-mapping.md §2 i §5). */
 object HarpLayout {
-    /** Oktawa najniższej struny w obecnej konstrukcji (C2). */
-    const val BASE_OCTAVE = 2
+    /** Oktawa najniższej struny w obecnej konstrukcji (C3). */
+    const val BASE_OCTAVE = 3
 
-    /** Najniższy osiągalny dźwięk: B0 (C2, przełącznik −1, transpozycja −1). */
-    const val MIN_MIDI = 23
+    /** Najniższy osiągalny dźwięk: B1 (C3, przełącznik −1, transpozycja −1). */
+    const val MIN_MIDI = 35
 
-    /** Najwyższy osiągalny dźwięk: C#5 (C4, przełącznik +1, transpozycja +1). */
-    const val MAX_MIDI = 73
+    /** Najwyższy osiągalny dźwięk: C#6 (C5, przełącznik +1, transpozycja +1). */
+    const val MAX_MIDI = 85
 
     /** Stopień gamy struny: 0 → C, 1 → D, …, 6 → B, 7 → C, … */
     fun noteNameOf(id: StringId): NoteName = NoteName.entries[id.index % NoteName.entries.size]

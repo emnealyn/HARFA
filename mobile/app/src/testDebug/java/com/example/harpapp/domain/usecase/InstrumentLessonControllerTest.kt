@@ -53,7 +53,7 @@ class InstrumentLessonControllerTest {
     @Test
     fun stepWithoutStringIsResentWithMaskAfterRetuning() = runBlocking {
         repository.reconnect()
-        val fSharp = Pitch(NoteName.F, Accidental.SHARP, 2)
+        val fSharp = Pitch(NoteName.F, Accidental.SHARP, 3)
         controller.start(LessonProgress.start(Lesson("1", "test", listOf(LessonStep(0, "la", fSharp)))))
 
         assertEquals(InstrumentCommand.LessonStep(index = 0, mask = 0), repository.sentCommands.last())

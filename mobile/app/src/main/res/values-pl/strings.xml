@@ -120,7 +120,7 @@
     <string name="lesson_issue_no_steps">Utwór nie zawiera żadnych nut.</string>
     <string name="lesson_issue_empty">Krok %1$d: pusta nuta</string>
     <string name="lesson_issue_malformed">Krok %1$d: niepoprawny zapis nuty „%2$s”</string>
-    <string name="lesson_issue_out_of_range">Krok %1$d: %2$s jest poza zakresem harfy (B0–C#5)</string>
+    <string name="lesson_issue_out_of_range">Krok %1$d: %2$s jest poza zakresem harfy (B1–C#6)</string>
     <string name="nav_harp">Harfa</string>
     <string name="title_harp">Harfa</string>
     <string name="harp_disconnected_title">Harfa nie jest połączona</string>
@@ -211,7 +211,7 @@
     <string name="key_info_learn_more">Dowiedz się więcej</string>
     <string name="key_info_screen_title">Poradnik</string>
     <string name="key_info_strings_title">Struny</string>
-    <string name="key_info_strings_body">Harfa ma 15 strun, od C2 do C4: dwie pełne oktawy gamy C-dur i jedną dodatkową strunę C na górze. Każda struna należy do jednego stopnia gamy: C, D, E, F, G, A lub B.</string>
+    <string name="key_info_strings_body">Harfa ma 15 strun, od C3 do C5: dwie pełne oktawy gamy C-dur i jedną dodatkową strunę C na górze. Każda struna należy do jednego stopnia gamy: C, D, E, F, G, A lub B.</string>
     <string name="key_info_levers_title">Przełączniki</string>
     <string name="key_info_levers_body">Harfa ma 7 przełączników, po jednym dla każdego stopnia gamy. Przełącznik zmienia naraz wszystkie struny swojego stopnia, np. przełącznik F zmienia każdą strunę F. Przełącznik może być w jednej z 3 pozycji: </string>
     <string name="key_info_levers_flat_position">dół</string>
@@ -221,13 +221,10 @@
     <string name="key_info_levers_sharp_position">góra</string>
     <string name="key_info_levers_sharp">♯ (krzyżyk) podwyższa dźwięk o pół tonu</string>
     <string name="key_info_octave_title">Transpozycja oktawowa</string>
-    <string name="key_info_octave_body">Harfa obejmuje jednocześnie zakres dwóch oktaw – w ustawieniu domyślnym od C2 do C4. Przełącznik oktawy pozwala przesunąć wszystkie struny o oktawę w dół lub w górę. Skala pozostaje bez zmian, zmienia się jedynie wysokość dźwięków.</string>
+    <string name="key_info_octave_body">Harfa obejmuje jednocześnie zakres dwóch oktaw – w ustawieniu domyślnym od C3 do C5. Przełącznik oktawy pozwala przesunąć wszystkie struny o oktawę w dół lub w górę. Skala pozostaje bez zmian, zmienia się jedynie wysokość dźwięków.</string>
     <string name="key_info_octave_down_position">−1</string>
-    <string name="key_info_octave_down">od C1 do C3</string>
     <string name="key_info_octave_none_position">0</string>
-    <string name="key_info_octave_none">od C2 do C4</string>
     <string name="key_info_octave_up_position">+1</string>
-    <string name="key_info_octave_up">od C3 do C5</string>
     <string name="key_info_changes_title">Zmiana ustawienia</string>
     <string name="key_info_changes_body">Przełączniki i oktawę ustawia się na samej harfie. Aplikacja odczytuje ich położenie, a gdy utwór wymaga innego ustawienia, podpowiada, co zmienić.</string>
     <string name="harp_detected_key">Wykryta tonacja: %1$s</string>

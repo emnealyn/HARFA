@@ -200,7 +200,7 @@ class FakeInstrumentRepositoryTest {
         val note = async(start = CoroutineStart.UNDISPATCHED) { repository.noteEvents.first() }
         assertTrue(repository.pluck(0))
 
-        assertEquals(36, note.await().midi) // struna 0 = C2 w strojeniu naturalnym
+        assertEquals(48, note.await().midi) // struna 0 = C3 w strojeniu naturalnym
     }
 
     @Test

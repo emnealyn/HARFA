@@ -71,7 +71,7 @@ class AnalyzeTuningUseCaseTest {
 
     @Test
     fun `oktawa`() {
-        val result = analyze(pitches("G4"), InstrumentState.DEFAULT, tuning())
+        val result = analyze(pitches("G5"), InstrumentState.DEFAULT, tuning())
 
         result as TuningAnalysis.NeedsChanges
         assertTrue(result.levers.isEmpty())
@@ -92,14 +92,14 @@ class AnalyzeTuningUseCaseTest {
 
     @Test
     fun `poza zakresem harfy`() {
-        val result = analyze(pitches("A4", "D5", "E5", "F#5"), InstrumentState.DEFAULT, null)
+        val result = analyze(pitches("A5", "D6", "E6", "F#6"), InstrumentState.DEFAULT, null)
 
-        assertEquals(TuningAnalysis.OutOfRange(pitches("D5", "E5", "F#5")), result)
+        assertEquals(TuningAnalysis.OutOfRange(pitches("D6", "E6", "F#6")), result)
     }
 
     @Test
     fun `enharmonia - G#4 zagrane jako Ab bez zmiany struny G`() {
-        val state = abMajor.toInstrumentState().copy(octaveShift = OctaveShift.UP)
+        val state = abMajor.toInstrumentState()
 
         assertEquals(TuningAnalysis.Compatible, analyze(wildestDreams, state, null))
         assertEquals(TuningAnalysis.Compatible, analyze(pitches("G4", "Ab4"), state, null))
@@ -118,8 +118,8 @@ class AnalyzeTuningUseCaseTest {
             ),
             result.levers
         )
-        assertEquals(OctaveShift.UP, result.octave)
-        val retuned = result.levers.fold(InstrumentState.DEFAULT.copy(octaveShift = OctaveShift.UP)) { state, change ->
+        assertEquals(null, result.octave)
+        val retuned = result.levers.fold(InstrumentState.DEFAULT) { state, change ->
             state.withLever(change.name, change.to)
         }
         assertPlayable(retuned, wildestDreams)
@@ -127,9 +127,9 @@ class AnalyzeTuningUseCaseTest {
 
     @Test
     fun `sugestia z doborem oktawy`() {
-        val anotherLove = pitches("E4", "F#4", "G4", "A4", "B4", "C5")
+        val notes = pitches("E5", "F#5", "G5", "A5", "B5", "C6")
 
-        val result = analyze(anotherLove, InstrumentState.DEFAULT, gMajor)
+        val result = analyze(notes, InstrumentState.DEFAULT, gMajor)
 
         assertEquals(
             TuningAnalysis.NeedsChanges(
@@ -156,7 +156,7 @@ class AnalyzeTuningUseCaseTest {
     fun `preferowana jest biezaca oktawa`() {
         val state = InstrumentState.DEFAULT.copy(octaveShift = OctaveShift.DOWN)
 
-        val result = analyze(pitches("F#2", "G2"), state, gMajor)
+        val result = analyze(pitches("F#3", "G3"), state, gMajor)
 
         result as TuningAnalysis.NeedsChanges
         assertEquals(null, result.octave)
@@ -171,7 +171,7 @@ class AnalyzeTuningUseCaseTest {
             artist = "A",
             difficulty = Difficulty.EASY,
             duration = "0:01",
-            lyricsWithNotes = listOf(LyricNote("a", "G4"), LyricNote("b", ""), LyricNote("c", "X9"))
+            lyricsWithNotes = listOf(LyricNote("a", "G5"), LyricNote("b", ""), LyricNote("c", "X9"))
         )
 
         val result = analyze(song, InstrumentState.DEFAULT, tuning())

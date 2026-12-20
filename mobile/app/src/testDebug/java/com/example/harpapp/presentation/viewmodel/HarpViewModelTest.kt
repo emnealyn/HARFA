@@ -159,7 +159,7 @@ class HarpViewModelTest {
         assertEquals(G_MAJOR.name, target.tuningName)
         val changes = target.analysis as TuningAnalysis.NeedsChanges
         assertEquals(listOf(NoteName.F), changes.levers.map { it.name })
-        assertEquals(OctaveShift.UP, changes.octave)
+        assertNull(changes.octave)
 
         viewModel.setTargetSong(null)
         assertNull(viewModel.target.value)
@@ -171,7 +171,7 @@ class HarpViewModelTest {
         harp.reconnect()
         viewModel.setTargetSong(SONG.id)
 
-        harp.emitConfiguration(G_MAJOR.toInstrumentState().copy(octaveShift = OctaveShift.UP))
+        harp.emitConfiguration(G_MAJOR.toInstrumentState())
 
         assertEquals(TuningAnalysis.Compatible, viewModel.target.value?.analysis)
     }
