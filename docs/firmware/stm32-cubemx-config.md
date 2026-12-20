@@ -165,6 +165,8 @@ Niezmieniane, zapisane dla porządku:
 | `Core/Src/stm32wbxx_it.c` | `USER CODE BEGIN EXTI0/1/4_IRQn 1` | `harfa_board_on_button_irq` | przyciski SW1–SW3; `HAL_GPIO_EXTI_Callback` w `main.c` leży poza blokami `USER CODE`, więc CubeMX go nadpisuje |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN PV` | bufor `a_ScanRspData[12]` | dane odpowiedzi na skanowanie |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN Adv_Request_1` | nazwa `HARFA-XXXX` z `harfa_format_adv_name` i `harfa_device_id`, `hci_le_set_scan_response_data` | wymaganie protokołu 3.0 (sekcja wykrywania) |
+| `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN APP_BLE_Init_1` | `harfa_device_stack_supported`, przy niezgodnej wersji `harfa_board_show_stack_error` | firmware wymaga pełnego stosu BLE 1.25.0 na CPU2 |
+| `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN ACI_GAP_PAIRING_COMPLETE_VSEVT_CODE` | `aci_gap_terminate` przy statusie innym niż 0 | rozłączenie po nieudanym parowaniu |
 | `STM32_WPAN/App/app_ble.c` | `USER CODE BEGIN BLUE_EVT` | `aci_gap_allow_rebond` po `ACI_GAP_BOND_LOST` | ponowne parowanie, gdy telefon usunął harfę z listy urządzeń |
 | `STM32_WPAN/App/custom_stm.c` | `..._ACI_GATT_WRITE_PERMIT_REQ_VSEVT_CODE` | `harfa_port_on_rx_write` | odbiór ramki z RX i odpowiedź ATT |
 | `STM32_WPAN/App/custom_stm.c` | `USER CODE BEGIN BLECORE_EVT` | `harfa_port_on_tx_pool_available` | wznowienie wysyłania, gdy stos zwolni bufory |
@@ -210,13 +212,13 @@ Ostrzeżenie `File corrupted. Two or more segments define the same memory zone` 
 
 - **Diody, przyciski, strojenie i bateria to zaślepki** na Nucleo (sekcja 14). Obsługa prawdziwych czujników, dźwigni, diod i baterii to osobne zadania.
 - **Brak reakcji wizualnej na `LESSON_RESULT`.** `harfa_board_lesson_feedback` jest pusta. `COMPLETE` gasi diody.
-- **Ponowne parowanie** jest dozwolone dla każdego telefonu, który był już sparowany z harfą. Do ponownej oceny razem z obsługą listy zapamiętanych urządzeń.
+- **Ponowne parowanie** jest dozwolone dla każdego telefonu, który był już sparowany z harfą.
 - **Nazwa GAP** (`HARFA`) różni się od nazwy w skanowaniu (`HARFA-XXXX`). Protokół tego nie reguluje; po połączeniu część telefonów pokazuje nazwę GAP.
-- Limit zapamiętanych urządzeń (co najmniej 4, usuwanie najdawniej używanego) nie jest jeszcze zaimplementowany.
+- **Pełna lista bondów jest czyszczona w całości przez stos BLE.** Pozostałe telefony trzeba wtedy sparować ponownie. Pojemność listy (wymagane co najmniej 4) nie została jeszcze sprawdzona na płytce.
 
 ## 12. Aktualizacja stosu BLE na CPU2
 
-Potrzebna dla każdej płytki ze stosem innym niż 1.25.0. Wymaga pełnego STM32CubeProgrammer: wersje z VS Code i STM32CubeIDE nie zawierają `0x495_FUS_Operator.bin`.
+Potrzebna dla każdej płytki ze stosem innym niż pełny BLE 1.25.0. Firmware sygnalizuje taki stos szybkim mruganiem trzech diod i nie uruchamia BLE. Wymaga pełnego STM32CubeProgrammer: wersje z VS Code i STM32CubeIDE nie zawierają `0x495_FUS_Operator.bin`.
 
 **Uwaga:** nie odłączać płytki w trakcie, nie włączać Anti-Rollback (nieodwracalne). Adresy dotyczą wyłącznie układu z 1 MB Flash i pakietu FW_WB 1.25.0; dla innych należy je odczytać z `Release_Notes.html` obok binarek.
 
