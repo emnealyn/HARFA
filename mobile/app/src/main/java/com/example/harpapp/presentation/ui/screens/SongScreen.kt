@@ -3,7 +3,9 @@ package com.example.harpapp.presentation.ui.screens
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +49,7 @@ import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
 import com.example.harpapp.presentation.ui.components.KeyInfoButton
 import com.example.harpapp.presentation.ui.components.home.getCoverResourceId
+import com.example.harpapp.presentation.ui.components.song.CenteredBringIntoViewSpec
 import com.example.harpapp.presentation.ui.components.song.CompletedSongDialog
 import com.example.harpapp.presentation.ui.components.song.ConnectionLostDialog
 import com.example.harpapp.presentation.ui.components.song.LessonConfirmDialog
@@ -70,6 +74,7 @@ private val PLAYBACK_WAVEFORM_HEIGHTS = floatArrayOf(
     0.74f, 0.4f, 0.64f, 0.82f, 0.36f, 0.56f, 0.76f, 0.44f
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongScreen(
     songId: String,
@@ -106,46 +111,50 @@ fun SongScreen(
             onRetry = { viewModel.loadSong(songId) },
             modifier = modifier
         )
-        is SongUiState.Ready -> SongContent(
-            song = state.song,
-            isPlaying = isPlaying,
-            isPreparingAudio = isPreparingAudio,
-            audioPlaybackError = audioPlaybackError,
-            audioPlaybackProgress = audioPlaybackProgress,
-            onPlayPauseClick = { viewModel.togglePlayPause() },
-            onSeek = { positionMs -> viewModel.seekTo(positionMs) },
-            isLearningMode = isLearningMode,
-            onLearningModeClick = { viewModel.toggleLearningMode() },
-            canResumeLearning = canResumeLearning,
-            showResumeChoices = showResumeChoices,
-            onResumeLearningClick = { viewModel.resumeLearning() },
-            onRestartLearningClick = { viewModel.restartLearningFromBeginning() },
-            currentNoteIndex = if (isLearningMode) currentNoteIndex else -1,
-            learningComplete = learningComplete,
-            onDismissDialog = { viewModel.dismissLearningCompleteDialog() },
-            onNavigateToProgress = onNavigateToProgress,
-            lessonIssues = lessonIssues,
-            onDismissLessonIssues = { viewModel.dismissLessonIssues() },
-            isLessonPaused = isLessonPaused,
-            canToggleLessonPause = canToggleLessonPause,
-            onLessonPauseClick = { viewModel.toggleLessonPause() },
-            onEndLearningConfirm = { viewModel.endLearning() },
-            isPausedByConnection = isPausedByConnection,
-            songTuning = songTuning,
-            tuningWarning = tuningWarning,
-            stepHint = stepHint,
-            tuningStartWarning = tuningStartWarning,
-            onNavigateToHarp = onNavigateToHarp,
-            onNavigateToBluetooth = onNavigateToBluetooth,
-            onNavigateToGuide = onNavigateToGuide,
-            onStartDespiteTuning = { viewModel.confirmStartDespiteTuning() },
-            onCancelTuningStart = { viewModel.cancelTuningStart() },
-            onStartDialogGoToHarp = {
-                viewModel.cancelTuningStart()
-                onNavigateToHarp()
-            },
-            modifier = modifier
-        )
+        is SongUiState.Ready -> CompositionLocalProvider(
+            LocalBringIntoViewSpec provides CenteredBringIntoViewSpec
+        ) {
+            SongContent(
+                song = state.song,
+                isPlaying = isPlaying,
+                isPreparingAudio = isPreparingAudio,
+                audioPlaybackError = audioPlaybackError,
+                audioPlaybackProgress = audioPlaybackProgress,
+                onPlayPauseClick = { viewModel.togglePlayPause() },
+                onSeek = { positionMs -> viewModel.seekTo(positionMs) },
+                isLearningMode = isLearningMode,
+                onLearningModeClick = { viewModel.toggleLearningMode() },
+                canResumeLearning = canResumeLearning,
+                showResumeChoices = showResumeChoices,
+                onResumeLearningClick = { viewModel.resumeLearning() },
+                onRestartLearningClick = { viewModel.restartLearningFromBeginning() },
+                currentNoteIndex = if (isLearningMode) currentNoteIndex else -1,
+                learningComplete = learningComplete,
+                onDismissDialog = { viewModel.dismissLearningCompleteDialog() },
+                onNavigateToProgress = onNavigateToProgress,
+                lessonIssues = lessonIssues,
+                onDismissLessonIssues = { viewModel.dismissLessonIssues() },
+                isLessonPaused = isLessonPaused,
+                canToggleLessonPause = canToggleLessonPause,
+                onLessonPauseClick = { viewModel.toggleLessonPause() },
+                onEndLearningConfirm = { viewModel.endLearning() },
+                isPausedByConnection = isPausedByConnection,
+                songTuning = songTuning,
+                tuningWarning = tuningWarning,
+                stepHint = stepHint,
+                tuningStartWarning = tuningStartWarning,
+                onNavigateToHarp = onNavigateToHarp,
+                onNavigateToBluetooth = onNavigateToBluetooth,
+                onNavigateToGuide = onNavigateToGuide,
+                onStartDespiteTuning = { viewModel.confirmStartDespiteTuning() },
+                onCancelTuningStart = { viewModel.cancelTuningStart() },
+                onStartDialogGoToHarp = {
+                    viewModel.cancelTuningStart()
+                    onNavigateToHarp()
+                },
+                modifier = modifier
+            )
+        }
     }
 }
 
@@ -736,6 +745,7 @@ fun SongContent(
                         onPausedClick = onPauseOverlayClick,
                         pausedByConnection = isPausedByConnection,
                         modifier = Modifier.fillMaxWidth(),
+                        scrollTrigger = stepHint ?: tuningWarning,
                         header = lessonControls
                     )
                 }
