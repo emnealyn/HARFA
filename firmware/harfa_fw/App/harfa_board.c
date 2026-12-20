@@ -56,6 +56,15 @@ void harfa_board_set_leds(uint16_t mask, uint8_t mode){
     show_leds(mask);
 }
 
+void harfa_board_show_stack_error(void){
+    while (1){
+        show_leds(0x7u);
+        HAL_Delay(100);
+        show_leds(0u);
+        HAL_Delay(100);
+    }
+}
+
 void harfa_board_lesson_feedback(uint8_t result){
     (void)result;
 }

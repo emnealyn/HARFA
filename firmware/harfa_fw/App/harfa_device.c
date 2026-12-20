@@ -1,6 +1,20 @@
 #include "harfa_device.h"
 
+#include "app_common.h"
+#include "shci.h"
 #include "stm32wbxx_ll_system.h"
+
+bool harfa_device_stack_supported(void){
+    WirelessFwInfo_t info;
+
+    if (SHCI_GetWirelessFwInfo(&info) != SHCI_Success){
+        return false;
+    }
+    return info.StackType == INFO_STACK_TYPE_BLE_FULL
+        && info.VersionMajor == HARFA_STACK_VERSION_MAJOR
+        && info.VersionMinor == HARFA_STACK_VERSION_MINOR
+        && info.VersionSub == HARFA_STACK_VERSION_SUB;
+}
 
 uint32_t harfa_device_id(void){
     return LL_FLASH_GetUDN();

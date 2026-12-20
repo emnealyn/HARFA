@@ -8,6 +8,7 @@
 #define HARFA_BOARD_BUTTON_COUNT 3u
 
 void harfa_board_init(void);
+void harfa_board_show_stack_error(void);
 void harfa_board_on_button_irq(uint8_t button);
 
 void harfa_board_get_config(harfa_config_state_t *out);

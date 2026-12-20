@@ -37,6 +37,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "harfa_board.h"
 #include "harfa_device.h"
 #include "harfa_link.h"
 /* USER CODE END Includes */
@@ -254,6 +255,10 @@ void APP_BLE_Init(void)
   tBleStatus ret = BLE_STATUS_INVALID_PARAMS;
 #endif /* RADIO_ACTIVITY_EVENT != 0 */
   /* USER CODE BEGIN APP_BLE_Init_1 */
+  if (!harfa_device_stack_supported())
+  {
+    harfa_board_show_stack_error();
+  }
 
   /* USER CODE END APP_BLE_Init_1 */
   SHCI_C2_Ble_Init_Cmd_Packet_t ble_init_cmd_packet =
@@ -654,6 +659,10 @@ SVCCTL_UserEvtFlowStatus_t SVCCTL_App_Notification(void *p_Pckt)
           APP_DBG_MSG("\n");
 
           /* USER CODE BEGIN ACI_GAP_PAIRING_COMPLETE_VSEVT_CODE*/
+          if (p_pairing_complete->Status != 0)
+          {
+            aci_gap_terminate(p_pairing_complete->Connection_Handle, HCI_AUTHENTICATION_FAILURE_ERR_CODE);
+          }
 
           /* USER CODE END ACI_GAP_PAIRING_COMPLETE_VSEVT_CODE*/
           break;
