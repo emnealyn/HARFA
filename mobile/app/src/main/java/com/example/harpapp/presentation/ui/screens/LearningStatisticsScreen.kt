@@ -99,6 +99,7 @@ private fun EmptyLearningStatistics() {
             .fillMaxWidth()
             .fillMaxHeight()
             .widthIn(max = 600.dp)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center

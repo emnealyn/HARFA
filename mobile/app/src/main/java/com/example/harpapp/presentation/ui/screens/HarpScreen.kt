@@ -55,6 +55,7 @@ import com.example.harpapp.presentation.ui.components.harp.LeverButtons
 import com.example.harpapp.presentation.ui.components.harp.OctaveShiftSection
 import com.example.harpapp.presentation.ui.components.song.tuningDetails
 import com.example.harpapp.presentation.ui.components.song.tuningTitle
+import com.example.harpapp.presentation.ui.isLowWindow
 import com.example.harpapp.presentation.ui.theme.extendedColors
 import com.example.harpapp.presentation.viewmodel.HarpTarget
 import com.example.harpapp.presentation.viewmodel.HarpTab
@@ -76,6 +77,7 @@ fun HarpScreen(
     val target by viewModel.target.collectAsState()
     val detectedTunings by viewModel.detectedTunings.collectAsState()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val lowWindow = isLowWindow()
 
     Box(
         modifier = Modifier
@@ -86,7 +88,7 @@ fun HarpScreen(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = if (lowWindow) 8.dp else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Box(
