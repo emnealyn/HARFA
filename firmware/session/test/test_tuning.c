@@ -4,8 +4,8 @@
 static void test_natural_tuning(void)
 {
     static const uint8_t expected[HARFA_STRING_COUNT] = {
-        36, 38, 40, 41, 43, 45, 47, 48, 50, 52, 53, 55, 57, 59, 60};
-    const harfa_config_state_t config = {0, {0}, 2};
+        48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72};
+    const harfa_config_state_t config = {0, {0}, 3};
     uint8_t i;
 
     for (i = 0; i < HARFA_STRING_COUNT; i++) {
@@ -15,26 +15,26 @@ static void test_natural_tuning(void)
 
 static void test_lever_changes_only_its_step(void)
 {
-    harfa_config_state_t config = {0, {0}, 2};
+    harfa_config_state_t config = {0, {0}, 3};
 
     config.lever[5] = 1;
-    CHECK(harfa_effective_midi(&config, 5) == 46);
-    CHECK(harfa_effective_midi(&config, 12) == 58);
-    CHECK(harfa_effective_midi(&config, 4) == 43);
-    CHECK(harfa_effective_midi(&config, 6) == 47);
+    CHECK(harfa_effective_midi(&config, 5) == 58);
+    CHECK(harfa_effective_midi(&config, 12) == 70);
+    CHECK(harfa_effective_midi(&config, 4) == 55);
+    CHECK(harfa_effective_midi(&config, 6) == 59);
 
     config.lever[5] = -1;
-    CHECK(harfa_effective_midi(&config, 5) == 44);
+    CHECK(harfa_effective_midi(&config, 5) == 56);
 }
 
 static void test_extremes(void)
 {
-    harfa_config_state_t config = {-1, {-1, 0, 0, 0, 0, 0, 0}, 2};
+    harfa_config_state_t config = {-1, {-1, 0, 0, 0, 0, 0, 0}, 3};
 
-    CHECK(harfa_effective_midi(&config, 0) == 23);
+    CHECK(harfa_effective_midi(&config, 0) == 35);
     config.octave_shift = 1;
     config.lever[0] = 1;
-    CHECK(harfa_effective_midi(&config, 14) == 73);
+    CHECK(harfa_effective_midi(&config, 14) == 85);
 }
 
 int main(void)

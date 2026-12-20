@@ -34,7 +34,7 @@ static uint8_t txSeq = 0;
 static bool haveLast = false;
 static uint8_t lastSid = 0, lastSeq = 0, lastType = 0, lastStatus = 0;
 
-static harfa_config_state_t config = {0, {0, 0, 0, 0, 0, 0, 0}, 2};
+static harfa_config_state_t config = {0, {0, 0, 0, 0, 0, 0, 0}, 3};
 static uint8_t batteryPercent = 80;
 static uint16_t batteryMillivolts = 3900;
 static uint8_t batteryFlags = 0;

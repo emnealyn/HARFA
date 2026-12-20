@@ -17,7 +17,7 @@ typedef struct {
     volatile uint16_t t_ms;
 } button_t;
 
-static const harfa_config_state_t config = {0, {0}, 2};
+static const harfa_config_state_t config = {0, {0}, 3};
 static const harfa_battery_state_t battery = {80, 3900, 0};
 static const Button_TypeDef button_ids[HARFA_BOARD_BUTTON_COUNT] = {BUTTON_SW1, BUTTON_SW2, BUTTON_SW3};
 
