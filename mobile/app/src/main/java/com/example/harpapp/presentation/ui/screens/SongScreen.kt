@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ import com.example.harpapp.presentation.ui.components.song.LyricsCard
 import com.example.harpapp.presentation.ui.components.song.StepTuningHintBanner
 import com.example.harpapp.presentation.ui.components.song.TuningMismatchDialog
 import com.example.harpapp.presentation.ui.components.song.TuningWarningBanner
+import com.example.harpapp.presentation.ui.isLowWindow
 import com.example.harpapp.presentation.ui.theme.HARPAppTheme
 import com.example.harpapp.presentation.viewmodel.SongUiState
 import com.example.harpapp.presentation.viewmodel.SongViewModel
@@ -207,6 +209,31 @@ private fun TuningBanners(
             keyName = keyName,
             onNavigateToHarp = onNavigateToHarp,
             modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun SongWarnings(
+    isPausedByConnection: Boolean,
+    tuningWarning: TuningAnalysis?,
+    stepHint: StepTuningHint?,
+    keyName: String?,
+    onNavigateToHarp: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (isPausedByConnection) {
+            ConnectionLostBanner()
+        }
+        TuningBanners(
+            tuningWarning = tuningWarning,
+            stepHint = stepHint,
+            keyName = keyName,
+            onNavigateToHarp = onNavigateToHarp
         )
     }
 }
@@ -470,6 +497,7 @@ fun SongContent(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val lowWindow = isLowWindow()
     val showPauseOverlay = isLearningMode && !learningComplete && isLessonPaused
     var showConnectionLostDialog by rememberSaveable { mutableStateOf(false) }
     val onPauseOverlayClick: () -> Unit = when {
@@ -502,21 +530,42 @@ fun SongContent(
     val imageResId = song.getCoverResourceId()
 
     if (isLandscape) {
+        val infoScrollState = rememberScrollState()
+        val hasWarnings = isPausedByConnection || tuningWarning != null || stepHint != null
+        val warnings: @Composable (Modifier) -> Unit = { warningsModifier ->
+            SongWarnings(
+                isPausedByConnection = isPausedByConnection,
+                tuningWarning = tuningWarning,
+                stepHint = stepHint,
+                keyName = songTuning?.name,
+                onNavigateToHarp = onNavigateToHarp,
+                modifier = warningsModifier
+            )
+        }
+
+        LaunchedEffect(lowWindow, isPausedByConnection, tuningWarning, stepHint) {
+            if (lowWindow && hasWarnings) infoScrollState.animateScrollTo(0)
+        }
+
         Row(
             modifier = modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(horizontal = 16.dp, vertical = if (lowWindow) 8.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (lowWindow) 16.dp else 24.dp)
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(infoScrollState),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (lowWindow && hasWarnings) {
+                    warnings(Modifier.padding(bottom = 12.dp))
+                }
+
                 Surface(
                     modifier = Modifier
-                        .size(140.dp)
+                        .size(if (lowWindow) 96.dp else 140.dp)
                         .aspectRatio(1f),
                     shape = RoundedCornerShape(12.dp),
                     shadowElevation = 4.dp
@@ -545,7 +594,11 @@ fun SongContent(
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    if (lowWindow) {
+                        songTuning?.let { SongKeyText(it, onNavigateToGuide) }
+                    } else {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
 
                     ReferenceTrackControls(
                         progress = audioPlaybackProgress,
@@ -557,33 +610,26 @@ fun SongContent(
                         onSeek = onSeek
                     )
 
-                    if (isPausedByConnection) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ConnectionLostBanner()
+                    if (!lowWindow && hasWarnings) {
+                        warnings(Modifier.padding(top = 8.dp))
                     }
-
-                    TuningBanners(
-                        tuningWarning = tuningWarning,
-                        stepHint = stepHint,
-                        keyName = songTuning?.name,
-                        onNavigateToHarp = onNavigateToHarp,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
                 }
 
                 Column(
                     modifier = Modifier.weight(1.2f)
                 ) {
-                    Text(
-                        text = stringResource(R.string.lyrics_notes),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    if (!lowWindow) {
+                        Text(
+                            text = stringResource(R.string.lyrics_notes),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
 
-                    songTuning?.let { SongKeyText(it, onNavigateToGuide) }
+                        songTuning?.let { SongKeyText(it, onNavigateToGuide) }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
 
                     LyricsCard(
                         lyrics = song.lyricsWithNotes,
@@ -595,7 +641,7 @@ fun SongContent(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         fillHeight = true,
                         containerAlpha = 0.2f,
-                        contentPadding = 12.dp,
+                        contentPadding = if (lowWindow) 8.dp else 12.dp,
                         header = lessonControls
                     )
                 }
