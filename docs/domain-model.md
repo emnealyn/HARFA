@@ -86,7 +86,7 @@ Ten sam typ opisuje **stan przełącznika** (`LeverOffset ∈ {−1, 0, +1}` z n
 Wysokość dźwięku: `NoteName` + `Accidental` + oktawa.
 
 - Numer MIDI: `midi = (octave + 1) × 12 + półtony(NoteName) + offset(Accidental)`.
-  Wynik zgadza się z tabelami note-mapping: `C2 = 36`, `C4 = 60`, `B0 = 23`, `C#5 = 73`.
+  Wynik zgadza się z tabelami note-mapping: `C3 = 48`, `C5 = 72`, `B1 = 35`, `C#6 = 85`.
 - Zapis tekstowy: `<litera><znak?><oktawa>`, np. `G4`, `G#4`, `Bb3`.
 - **Równość** porównuje pisownię: `G4 ≠ G#4 ≠ G5`, a `G#4 ≠ Ab4`.
 - **Enharmonia**: `G#4` i `Ab4` mają to samo `midi` (68). Rozpoznaje je osobna operacja „czy enharmoniczne”.
@@ -107,7 +107,7 @@ Gramatyka: litera `A–G`, opcjonalnie jeden znak `#` lub `b`, oktawa jedną cyf
 
 ### 2.5 Zakres instrumentu
 
-Zakres osiągalny na harfie to `B0..C#5`, czyli MIDI `23..73` (note-mapping §5): bazowe `C2..C4`, rozszerzone przełącznikami ±1 i transpozycją ±12. Dźwięk spoza tego zakresu jest **niegrywalny** przy każdym ustawieniu instrumentu.
+Zakres osiągalny na harfie to `B1..C#6`, czyli MIDI `35..85` (note-mapping §5, [ADR 016](adr/016-base-octave.md)): bazowe `C3..C5`, rozszerzone przełącznikami ±1 i transpozycją ±12. Dźwięk spoza tego zakresu jest **niegrywalny** przy każdym ustawieniu instrumentu.
 
 ---
 
@@ -121,9 +121,9 @@ Aktualne strojenie, którego źródłem prawdy jest harfa (ADR 001). Aplikacja o
 | :--- | :--- | :--- |
 | `levers` | 7 × `Accidental` | Stan przełączników dla `C D E F G A B`. |
 | `octaveShift` | `−1`, `0`, `+1` | Transpozycja oktawowa. |
-| `baseOctave` | liczba | Oktawa najniższej struny (dla obecnej konstrukcji: `2`). |
+| `baseOctave` | liczba | Oktawa najniższej struny (dla obecnej konstrukcji: `3`). |
 
-Stan domyślny, obowiązujący przed pierwszym `CONFIG_STATE`: wszystkie przełączniki `NATURAL`, `octaveShift = 0`, `baseOctave = 2`.
+Stan domyślny, obowiązujący przed pierwszym `CONFIG_STATE`: wszystkie przełączniki `NATURAL`, `octaveShift = 0`, `baseOctave = 3`.
 
 Stan domyślny jest nieodróżnialny od harfy, która naprawdę ma wszystkie przełączniki w pozycji `NATURAL`. Dlatego `InstrumentRepository` udostępnia osobny strumień **`configurationKnown`**: `true` od pierwszej poprawnej ramki `CONFIG_STATE`, `false` po rozłączeniu. Wszystko, co ocenia strojenie (ostrzeżenia z §3.4, wykryta tonacja z §3.3), działa tylko przy aktywnym połączeniu i `configurationKnown = true`.
 
@@ -137,11 +137,11 @@ Przykłady:
 
 | Stan | Zapytanie | Wynik |
 | :--- | :--- | :--- |
-| domyślny | `effectiveMidi(5)` | `45` (A2) |
-| `lever[A] = SHARP` | `effectiveMidi(5)` | `46` (A#2), jak w protokole §9.3 |
-| `octaveShift = +1` | `effectiveMidi(11)` | `67` (G4) |
-| domyślny | `stringFor(G4)` | brak (wymaga transpozycji) |
-| `octaveShift = +1` | `stringFor(G4)` | `StringId(11)` |
+| domyślny | `effectiveMidi(5)` | `57` (A3) |
+| `lever[A] = SHARP` | `effectiveMidi(5)` | `58` (A#3), jak w protokole §9.3 |
+| `octaveShift = +1` | `effectiveMidi(11)` | `79` (G5) |
+| domyślny | `stringFor(G5)` | brak (wymaga transpozycji) |
+| `octaveShift = +1` | `stringFor(G5)` | `StringId(11)` |
 
 
 ### 3.3 Strojenie na ekranie „Harfa”
@@ -152,7 +152,7 @@ Strojenie i stan instrumentu pokazuje osobna, czwarta zakładka „Harfa” w do
 
 Po połączeniu ekran ma dwie zakładki:
 
-- **Strojenie** pokazuje 7 przełączników (C–B, ♭/♮/♯) i transpozycję oktawową jako suwak z trzema pozycjami. Pod każdą pozycją jest stały zakres strun dla przełączników naturalnych (np. C2–C4), niezależny od ustawienia przełączników. Kliknięcie nuty zaznacza wszystkie jej struny (`HarpLayout.stringsOf`) na potrzeby przyszłej animacji. Zaznaczenie jest tylko stanem interfejsu w `HarpViewModel` i nie zmienia strojenia.
+- **Strojenie** pokazuje 7 przełączników (C–B, ♭/♮/♯) i transpozycję oktawową jako suwak z trzema pozycjami. Pod każdą pozycją jest stały zakres strun dla przełączników naturalnych (np. C3–C5), niezależny od ustawienia przełączników. Kliknięcie nuty zaznacza wszystkie jej struny (`HarpLayout.stringsOf`) na potrzeby przyszłej animacji. Zaznaczenie jest tylko stanem interfejsu w `HarpViewModel` i nie zmienia strojenia.
   - **Wykryta tonacja.** Pod przyciskami przełączników jest linia „Wykryta tonacja: …” z nazwami wszystkich strojeń z katalogu, które pasują do bieżących przełączników (`Tuning.matches`, bez względu na oktawę). Dur i równoległy moll mają te same przełączniki, więc zwykle pasują dwa, np. „C-dur / a-moll” (molle zapisujemy małą literą). Gdy nic nie pasuje albo strojenie nie jest znane (§3.1), linia jest ukryta.
   - **Pomoc w strojeniu dla utworu.** Ekran otwarty z utworu (trasa `harp?songId=…`) pokazuje kartę „Strojenie dla: {tytuł}” z tonacją utworu i wynikiem analizy z §3.4. Przełączniki do zmiany mają czerwoną ramkę i docelową pozycję („→ ♯”), a docelowa oktawa jest wyróżniona na suwaku. Gdy harfa jest nastrojona, karta zmienia się na zieloną i pokazuje przycisk „Wróć do utworu”, który wraca do tego samego wpisu utworu bez utraty stanu lekcji. Ekran otwarty z dolnej nawigacji nie ma karty.
 - **Urządzenie** pokazuje nazwę i identyfikator podłączonej harfy oraz sekcję baterii z `InstrumentRepository.batteryStatus`: poziom naładowania, napięcie, źródło zasilania (`BatteryPowerState`) i niski poziom (`isLow`). Gdy `batteryStatus` albo któreś z jego pól ma wartość `null` (harfa bez `CAP_BATTERY`, brak ramki `BATTERY_STATE` albo nieznana wartość), sekcja pokazuje „—”.
@@ -296,7 +296,7 @@ Walidator przyjmuje identyfikator i tytuł utworu oraz listę surowych kroków (
 | `NO_STEPS` | Utwór nie ma żadnej nuty. |
 | `EMPTY` | Pusta nuta w kroku `i`. |
 | `MALFORMED` | Niepoprawny zapis nuty w kroku `i` (§2.4). |
-| `OUT_OF_RANGE` | Nuta w kroku `i` poza zakresem `B0..C#5` (§2.5). |
+| `OUT_OF_RANGE` | Nuta w kroku `i` poza zakresem `B1..C#6` (§2.5). |
 
 Każdy problem zawiera indeks kroku i oryginalny zapis, aby UI mógł pokazać np. „krok 12: D5 poza zakresem harfy”.
 
@@ -342,7 +342,7 @@ Model **MUSI** przechodzić testy jednostkowe, które obejmują co najmniej:
 
 1. `G4`, `G#4` i `G5` są różnymi wartościami `Pitch` o różnych `midi` (67, 68, 79).
 2. Parsowanie `null`, `""` i `"   "` daje `EMPTY`. Parsowanie `"H4"`, `"G##4"`, `"G"` i `"4G"` daje `MALFORMED`. Żadne z nich nie zgłasza wyjątku.
-3. `Pitch` z MIDI i z powrotem zachowuje `midi` dla całego zakresu `23..73`. `Ab4` i `G#4` są enharmoniczne, ale nie są równe.
+3. `Pitch` z MIDI i z powrotem zachowuje `midi` dla całego zakresu `35..85`. `Ab4` i `G#4` są enharmoniczne, ale nie są równe.
 4. `effectiveMidi` i `stringFor` dają wyniki z tabeli w §3.2.
 5. Walidacja utworu z pustą nutą, śmieciowym zapisem i `E5` daje `Invalid` z trzema problemami o właściwych indeksach. Utwór bez nut daje `NO_STEPS`.
 6. Postęp lekcji: `HIT` przesuwa krok, `MISS` nie przesuwa. Ostatni `HIT` daje `COMPLETE`, a potem wszystkie zdarzenia są `IGNORED`. Zagranie `G#4` przy oczekiwanym `G4` to `MISS`. W stanie `PAUSED` zdarzenia są `IGNORED`.

@@ -101,3 +101,7 @@ Pełna definicja modelu znajduje się w [docs/domain-model.md](../domain-model.m
 * Odłożone pole `harpSetup` zrealizowano jako katalog strojeń `assets/tunings.json` (`Tuning`: nazwa, typ i pozycje przełączników) oraz pole `Song.tuningId`. Strojenie nie zawiera oktawy, bo transpozycję dobiera analiza na podstawie nut utworu. Zgodnie z [ADR 010](010-catalog-versioning-and-user-state.md) katalog jest tylko do odczytu, więc migracja bazy nie była potrzebna.
 * Bieżące strojenie harfy jest porównywane z utworem przez `AnalyzeTuningUseCase` ([domain-model §3.4](../domain-model.md)). Walidacja katalogu (§6) nadal nie sprawdza strojenia.
 * Dane *Hallelujah* poprawiono: utwór jest w tonacji pliku MIDI, obniżony o oktawę, i jest dostępny w trybie nauki.
+
+## Aktualizacja (HARFA-62)
+
+* Zakres harfy przesunięto o oktawę w górę, z `B0..C#5` na `B1..C#6` ([ADR 016](016-base-octave.md)). Zakres podany w kontekście tego ADR jest historyczny.
