@@ -35,8 +35,7 @@ internal fun connectionStateMessage(state: ConnectionState): Int = when (state) 
         R.string.no_device
     ConnectionState.DISCONNECTING ->
         R.string.connection_disconnecting_message
-    is ConnectionState.ERROR ->
-        R.string.connection_error_message
+    is ConnectionState.ERROR -> connectionErrorDetails(state.error.code)
 }
 
 internal fun connectionErrorMessage(code: ConnectionErrorCode): Int = when (code) {
@@ -45,6 +44,12 @@ internal fun connectionErrorMessage(code: ConnectionErrorCode): Int = when (code
     ConnectionErrorCode.SERVICE_DISCOVERY_FAILED ->
         R.string.bluetooth_service_discovery_failed
     ConnectionErrorCode.HANDSHAKE_FAILED -> R.string.bluetooth_handshake_failed
+    ConnectionErrorCode.UNSUPPORTED_PROTOCOL_VERSION -> R.string.bluetooth_protocol_version_mismatch
     ConnectionErrorCode.TIMEOUT -> R.string.bluetooth_connection_timeout
     ConnectionErrorCode.UNKNOWN -> R.string.connection_error_message
+}
+
+internal fun connectionErrorDetails(code: ConnectionErrorCode): Int = when (code) {
+    ConnectionErrorCode.UNSUPPORTED_PROTOCOL_VERSION -> R.string.bluetooth_protocol_update_firmware
+    else -> R.string.connection_error_message
 }

@@ -12,7 +12,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Owns the outstanding RX write for one GATT connection. */
 internal class GattRxWriter(
     private val startWrite: (ByteArray, Int) -> Int,
-    private val disconnect: () -> Unit
+    private val disconnect: (Throwable) -> Unit
 ) {
     private val lock = Any()
     private var closed = false
@@ -37,13 +37,14 @@ internal class GattRxWriter(
         try {
             val status = withTimeoutOrNull(HarpProtocol.WRITE_RESPONSE_TIMEOUT_MS) { response.await() }
             if (status == null) {
-                abandonWrite(response)
-                throw BleWriteTimeoutException()
+                val timeout = BleWriteTimeoutException()
+                abandonWrite(response, timeout)
+                throw timeout
             }
             if (status != BluetoothGatt.GATT_SUCCESS) throw BleWriteResponseException(status)
         } catch (exception: CancellationException) {
             // A cancelled caller may leave an ATT request on the link with a callback still due.
-            abandonWrite(response)
+            abandonWrite(response, exception)
             throw exception
         } finally {
             synchronized(lock) {
@@ -65,12 +66,12 @@ internal class GattRxWriter(
         response?.cancel(CancellationException("BLE GATT connection was closed during RX write"))
     }
 
-    private fun abandonWrite(response: CompletableDeferred<Int>) {
+    private fun abandonWrite(response: CompletableDeferred<Int>, cause: Throwable) {
         synchronized(lock) {
             if (pending !== response) return
             pending = null
             closed = true
         }
-        disconnect()
+        disconnect(cause)
     }
 }

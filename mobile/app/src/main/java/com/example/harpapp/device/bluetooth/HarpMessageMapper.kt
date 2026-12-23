@@ -7,12 +7,12 @@ import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.domain.model.NoteName
 import com.example.harpapp.domain.model.OctaveShift
 import com.example.harpapp.domain.model.StringId
-import com.example.harpapp.protocol.Capabilities
-import com.example.harpapp.protocol.HarpMessage
+import com.example.harpapp.protocol.v3.Capabilities
+import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.domain.model.BatteryPowerState
 import com.example.harpapp.domain.model.BatteryStatus
-import com.example.harpapp.protocol.BatteryFlags
-import com.example.harpapp.protocol.BatteryPercent
+import com.example.harpapp.protocol.v3.BatteryFlags
+import com.example.harpapp.protocol.v3.BatteryPercent
 
 // Odwzorowanie ramek protokołu na model domenowy (docs/domain-model.md §7).
 // Niepoprawne wartości dają null zamiast wyjątku.

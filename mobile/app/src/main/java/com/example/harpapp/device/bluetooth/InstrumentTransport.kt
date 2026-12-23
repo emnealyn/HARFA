@@ -5,9 +5,11 @@ import kotlinx.coroutines.flow.Flow
 import java.io.IOException
 
 internal sealed interface TransportEvent {
-    data class Data(val bytes: ByteArray) : TransportEvent
+    val generation: Long
 
-    data object Disconnected : TransportEvent
+    data class Data(override val generation: Long, val bytes: ByteArray) : TransportEvent
+
+    data class Disconnected(override val generation: Long, val cause: Throwable) : TransportEvent
 }
 
 internal enum class TransportConnectionStage {
@@ -41,11 +43,12 @@ internal interface InstrumentTransport {
 
     suspend fun connect(
         device: InstrumentDevice,
+        generation: Long,
         onStage: (TransportConnectionStage) -> Unit
     )
 
     /** Waits for the write response. Rejected writes throw [BleWriteResponseException]. */
-    suspend fun send(bytes: ByteArray)
+    suspend fun send(generation: Long, bytes: ByteArray)
 
     fun disconnect()
 }

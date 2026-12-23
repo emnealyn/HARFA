@@ -14,7 +14,7 @@ import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.domain.model.NoteName
 import com.example.harpapp.domain.model.Pitch
 import com.example.harpapp.domain.model.StringId
-import com.example.harpapp.protocol.Capabilities
+import com.example.harpapp.protocol.v3.Capabilities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

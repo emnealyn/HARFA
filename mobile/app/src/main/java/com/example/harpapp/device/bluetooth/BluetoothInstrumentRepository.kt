@@ -17,14 +17,15 @@ import com.example.harpapp.domain.model.SessionId
 import com.example.harpapp.domain.model.StaleSessionException
 import com.example.harpapp.domain.repository.InstrumentRepository
 import com.example.harpapp.domain.model.isOperationInProgress
-import com.example.harpapp.protocol.HarpMessage
-import com.example.harpapp.protocol.HarpProtocol
-import com.example.harpapp.protocol.LessonPauseCode
-import com.example.harpapp.protocol.StateRequestFlags
-import com.example.harpapp.protocol.Capabilities
+import com.example.harpapp.protocol.v3.HarpMessage
+import com.example.harpapp.protocol.v3.HarpProtocol
+import com.example.harpapp.protocol.v3.LessonPauseCode
+import com.example.harpapp.protocol.v3.StateRequestFlags
+import com.example.harpapp.protocol.v3.Capabilities
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -50,7 +51,8 @@ class BluetoothInstrumentRepository internal constructor(
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val session = HarpSession { frame -> transport.send(frame) }
+    private val connectionLock = Any()
+    private val session = HarpSession(transport::send)
     private val stateMachine = ConnectionStateMachine()
     private val activeOperation = AtomicReference<Job?>(null)
     private val eventStream = InstrumentEventStream()
@@ -103,11 +105,11 @@ class BluetoothInstrumentRepository internal constructor(
     }
 
     init {
-        ioScope.launch {
+        ioScope.launch(start = CoroutineStart.UNDISPATCHED) {
             transport.events.collect { event ->
                 when (event) {
-                    is TransportEvent.Data -> handleFrame(event.bytes)
-                    TransportEvent.Disconnected -> handleTransportDisconnected()
+                    is TransportEvent.Data -> handleFrame(event)
+                    is TransportEvent.Disconnected -> handleTransportDisconnected(event)
                 }
             }
         }
@@ -146,140 +148,140 @@ class BluetoothInstrumentRepository internal constructor(
     }
 
     override suspend fun connect(device: InstrumentDevice) {
-        if (stateMachine.state == ConnectionState.CONNECTED) {
-            disconnect()
-        }
+        if (_connectionState.value == ConnectionState.CONNECTED) disconnect()
 
         awaitPreviousOperation("connecting", cancelScanning = true)
         runExclusive("connecting") {
-            stateMachine.startConnecting()
-            publishState()
-
+            var generation = openConnection()
             try {
-                transport.connect(device, ::handleTransportStage)
-                transitionTo(ConnectionState.HANDSHAKING)
-
-                val deviceInfo = session.start()
-                validateDeviceInfo(deviceInfo)
-                deviceCapabilities.value = deviceInfo.caps
-                _currentSession.value = SessionId(session.currentGeneration)
-
-                transitionTo(ConnectionState.CONNECTED)
-                val nameToSave = device.name ?: device.address
-                _connectedDeviceName.value = nameToSave
-                _connectedDeviceId.value = deviceInfo.deviceId
-                preferences.edit()
-                    .putString(LAST_DEVICE_NAME_KEY, nameToSave)
-                    .putLong(LAST_DEVICE_ID_KEY, deviceInfo.deviceId)
-                    .apply()
-                requestStateRecoveryIfNeeded()
+                try {
+                    connectAndHandshake(device, generation)
+                } catch (exception: HarpWriteRejectedException) {
+                    if (exception.action != WriteRejectionAction.NEW_HANDSHAKE) throw exception
+                    Log.w(TAG, "HELLO rejected before DEVICE_INFO, opening a new BLE connection", exception)
+                    generation = synchronized(connectionLock) {
+                        requireCurrentConnection(generation)
+                        clearConnectionData()
+                        transport.disconnect()
+                        transitionTo(ConnectionState.DISCONNECTED)
+                        openConnection()
+                    }
+                    connectAndHandshake(device, generation)
+                }
             } catch (exception: CancellationException) {
-                clearConnectionData()
-                transitionTo(ConnectionState.DISCONNECTED)
+                synchronized(connectionLock) {
+                    if (session.currentGeneration == generation) {
+                        clearConnectionData()
+                        transport.disconnect()
+                        transitionTo(ConnectionState.DISCONNECTED)
+                    }
+                }
                 throw exception
-            } catch (exception: SecurityException) {
-                fail(
-                    ConnectionState.PERMISSION_REQUIRED,
-                    "Bluetooth permissions are missing",
-                    exception
-                )
-            } catch (exception: BluetoothUnavailableException) {
-                fail(
-                    ConnectionState.BLUETOOTH_DISABLED,
-                    "Bluetooth adapter or GATT is unavailable",
-                    exception
-                )
-            } catch (exception: BleConnectionTimeoutException) {
-                fail(
-                    ConnectionErrorCode.TIMEOUT,
-                    "BLE GATT connection timed out",
-                    exception
-                )
-            } catch (exception: BleServiceDiscoveryException) {
-                fail(
-                    ConnectionErrorCode.SERVICE_DISCOVERY_FAILED,
-                    "BLE GATT service discovery failed",
-                    exception
-                )
-            } catch (exception: HarpHandshakeException) {
-                fail(
-                    ConnectionErrorCode.HANDSHAKE_FAILED,
-                    "BLE handshake failed",
-                    exception
-                )
-            } catch (exception: IllegalArgumentException) {
-                fail(
-                    ConnectionErrorCode.CONNECTION_FAILED,
-                    "Invalid BLE instrument address: ${device.address}",
-                    exception
-                )
-            } catch (exception: IOException) {
-                fail(
-                    ConnectionErrorCode.CONNECTION_FAILED,
-                    "BLE instrument connection failed",
-                    exception
-                )
             } catch (exception: Exception) {
-                fail(
-                    ConnectionErrorCode.UNKNOWN,
-                    "Unexpected BLE connection failure",
-                    exception
-                )
+                synchronized(connectionLock) {
+                    if (session.currentGeneration != generation) return@synchronized
+                    when (exception) {
+                        is SecurityException -> fail(ConnectionState.PERMISSION_REQUIRED, exception)
+                        is BluetoothUnavailableException -> fail(ConnectionState.BLUETOOTH_DISABLED, exception)
+                        else -> fail(connectionErrorCode(exception), exception)
+                    }
+                }
             }
+        }
+    }
+
+    private fun openConnection(): Long = synchronized(connectionLock) {
+        stateMachine.startConnecting()
+        val generation = session.openConnection()
+        publishState()
+        generation
+    }
+
+    private suspend fun connectAndHandshake(device: InstrumentDevice, generation: Long) {
+        transport.connect(device, generation) { stage ->
+            synchronized(connectionLock) {
+                if (session.currentGeneration == generation) handleTransportStage(stage)
+            }
+        }
+        synchronized(connectionLock) {
+            requireCurrentConnection(generation)
+            transitionTo(ConnectionState.HANDSHAKING)
+        }
+
+        val deviceInfo = session.start(generation)
+        validateDeviceInfo(deviceInfo)
+        synchronized(connectionLock) {
+            requireCurrentConnection(generation)
+            deviceCapabilities.value = deviceInfo.caps
+            val nameToSave = device.name ?: device.address
+            _connectedDeviceName.value = nameToSave
+            _connectedDeviceId.value = deviceInfo.deviceId
+            preferences.edit()
+                .putString(LAST_DEVICE_NAME_KEY, nameToSave)
+                .putLong(LAST_DEVICE_ID_KEY, deviceInfo.deviceId)
+                .apply()
+            _currentSession.value = SessionId(generation)
+            transitionTo(ConnectionState.CONNECTED)
+            requestStateRecoveryIfNeeded()
         }
     }
 
     override suspend fun send(command: InstrumentCommand, session: SessionId) {
         withContext(Dispatchers.IO) {
             try {
-                val capabilities = deviceCapabilities.value
-                    ?: throw IllegalStateException("HARFA instrument is not connected")
-                val currentSession = _currentSession.value
-                if (currentSession != session) {
-                    throw StaleSessionException(
-                        "Command prepared for session ${session.value}, " +
-                            "current session is ${currentSession?.value}"
-                    )
+                synchronized(connectionLock) {
+                    if (_currentSession.value != session) {
+                        throw HarpStaleSessionException("Command prepared for finished session ${session.value}")
+                    }
+                    validateCommandCapability(command, checkNotNull(deviceCapabilities.value))
                 }
-                validateCommandCapability(command, capabilities)
-                val wireSid = this@BluetoothInstrumentRepository.session.currentSid
-                val generation = this@BluetoothInstrumentRepository.session.currentGeneration
-                this@BluetoothInstrumentRepository.session.sendCommand(
-                    expectedSid = wireSid,
-                    expectedGeneration = generation
-                ) { sequence, sid -> command.toHarpMessage(sequence, sid) }
-            } catch (exception: CancellationException) {
-                throw exception
+                this@BluetoothInstrumentRepository.session.sendCommand(session.value) { sequence ->
+                    command.toHarpMessage(sequence)
+                }
             } catch (exception: HarpStaleSessionException) {
                 throw StaleSessionException(exception.message ?: "Command from a finished session", exception)
-            } catch (exception: HarpCommandTimeoutException) {
-                fail(
-                    ConnectionErrorCode.TIMEOUT,
-                    "No ACK received from the BLE instrument",
-                    exception
-                )
+            } catch (exception: HarpWriteRejectedException) {
+                Log.w(TAG, "HARFA command was not executed: $command", exception)
+                if (exception.action != WriteRejectionAction.REJECT) {
+                    failWriteIfCurrent(session, exception)
+                }
                 throw exception
             } catch (exception: SecurityException) {
-                fail(
-                    ConnectionState.PERMISSION_REQUIRED,
-                    "Bluetooth permissions are missing",
-                    exception
-                )
-                throw exception
-            } catch (exception: HarpCommandException) {
+                failWriteIfCurrent(session, exception)
                 throw exception
             } catch (exception: IOException) {
-                fail(
-                    ConnectionErrorCode.CONNECTION_FAILED,
-                    "Could not send command to the BLE instrument",
-                    exception
-                )
+                failWriteIfCurrent(session, exception)
                 throw exception
             }
         }
     }
 
-    override fun disconnect() {
+    private fun failWriteIfCurrent(sessionId: SessionId, exception: Exception) = synchronized(connectionLock) {
+        if (session.currentGeneration != sessionId.value) return@synchronized
+        if (exception is SecurityException) fail(ConnectionState.PERMISSION_REQUIRED, exception)
+        else fail(connectionErrorCode(exception), exception)
+    }
+
+    private fun connectionErrorCode(exception: Exception): ConnectionErrorCode = when (exception) {
+        is HarpProtocolVersionException -> ConnectionErrorCode.UNSUPPORTED_PROTOCOL_VERSION
+        is BleConnectionTimeoutException, is BleWriteTimeoutException -> ConnectionErrorCode.TIMEOUT
+        is BleServiceDiscoveryException -> ConnectionErrorCode.SERVICE_DISCOVERY_FAILED
+        is HarpHandshakeException -> ConnectionErrorCode.HANDSHAKE_FAILED
+        is HarpWriteRejectedException -> when (exception.action) {
+            WriteRejectionAction.REJECT, WriteRejectionAction.NEW_HANDSHAKE -> ConnectionErrorCode.HANDSHAKE_FAILED
+            WriteRejectionAction.DISCONNECT, WriteRejectionAction.SECURITY -> ConnectionErrorCode.CONNECTION_FAILED
+        }
+        is IllegalArgumentException, is IOException -> ConnectionErrorCode.CONNECTION_FAILED
+        else -> ConnectionErrorCode.UNKNOWN
+    }
+
+    private fun requireCurrentConnection(generation: Long) {
+        if (session.currentGeneration != generation) {
+            throw CancellationException("HARFA BLE connection $generation was closed")
+        }
+    }
+
+    override fun disconnect() = synchronized(connectionLock) {
         val currentState = stateMachine.state
         if (
             currentState == ConnectionState.CONNECTED ||
@@ -294,56 +296,36 @@ class BluetoothInstrumentRepository internal constructor(
         transitionTo(ConnectionState.DISCONNECTED)
     }
 
-    private suspend fun handleFrame(frame: ByteArray) {
-        when (val event = session.handleIncoming(frame)) {
-            is HarpSessionEvent.InvalidFrame -> {
-                Log.e(TAG, "Ignoring invalid HARFA frame: ${event.status}")
-            }
-
-            is HarpSessionEvent.StaleFrame -> {
-                Log.w(
-                    TAG,
-                    "Ignoring HARFA ${event.message.type} from session ${event.message.sid}, " +
-                        "current session is ${event.currentSid}"
-                )
-            }
-
-            is HarpSessionEvent.Message -> {
-                event.sequenceGap?.let { gap ->
-                    Log.w(
-                        TAG,
-                        "HARFA sequence gap detected: expected=${gap.expectedSequence}, " +
-                            "actual=${gap.actualSequence}"
-                    )
-                    stateRecoveryRequested = true
-                    requestStateRecoveryIfNeeded()
+    private suspend fun handleFrame(data: TransportEvent.Data) {
+        val domainEvent = synchronized(connectionLock) {
+            when (val event = session.handleIncoming(data.generation, data.bytes)) {
+                is HarpSessionEvent.InvalidFrame -> {
+                    Log.w(TAG, "Ignoring invalid HARFA frame: ${event.status}")
+                    null
                 }
-
-                when (val message = event.message) {
-                    // Zagrania, strojenie i bateria trafiają do modelu domenowego (docs/domain-model.md §7).
-                    is HarpMessage.StringEvent,
-                    is HarpMessage.ConfigState,
-                    is HarpMessage.BatteryState -> {
-                        val domainEvent = eventStream.accept(message)
-                        if (domainEvent != null) {
-                            _events.emit(domainEvent)
-                        } else {
-                            Log.w(TAG, "Ignoring HARFA message with invalid values: $message")
-                        }
+                is HarpSessionEvent.UnsupportedVersion -> {
+                    fail(ConnectionErrorCode.UNSUPPORTED_PROTOCOL_VERSION, event.error)
+                    null
+                }
+                HarpSessionEvent.Ignored -> null
+                is HarpSessionEvent.Message -> {
+                    event.sequenceGap?.let { gap ->
+                        Log.w(TAG, "HARFA sequence gap: expected=${gap.expectedSequence}, actual=${gap.actualSequence}")
+                        stateRecoveryRequested = true
+                        requestStateRecoveryIfNeeded()
                     }
-
-                    is HarpMessage.Error -> _events.emit(
-                        InstrumentEvent.ErrorReported(
-                            code = message.code,
-                            referenceSequence = message.refSeq,
-                            referenceType = message.refType
-                        )
-                    )
-
-                    else -> Unit
+                    when (val message = event.message) {
+                        is HarpMessage.StringEvent, is HarpMessage.ConfigState, is HarpMessage.BatteryState ->
+                            eventStream.accept(message).also {
+                                if (it == null) Log.w(TAG, "Ignoring HARFA message with invalid values: $message")
+                            }
+                        is HarpMessage.Error -> InstrumentEvent.ErrorReported(message.code, message.refSeq, message.refType)
+                        else -> null
+                    }
                 }
             }
         }
+        if (domainEvent != null) _events.emit(domainEvent)
     }
 
     private fun validateCommandCapability(
@@ -380,39 +362,31 @@ class BluetoothInstrumentRepository internal constructor(
         }
     }
 
-    private fun InstrumentCommand.toHarpMessage(sequence: Int, sid: Int): HarpMessage {
+    private fun InstrumentCommand.toHarpMessage(sequence: Int): HarpMessage {
         return when (this) {
             is InstrumentCommand.RequestState ->
-                HarpMessage.StateRequest(sequence, sid, flags)
+                HarpMessage.StateRequest(sequence, flags)
             is InstrumentCommand.SetLeds ->
-                HarpMessage.LedSet(sequence, sid, mask, mode)
+                HarpMessage.LedSet(sequence, mask, mode)
             is InstrumentCommand.StartLesson ->
-                HarpMessage.LessonStart(sequence, sid, totalSteps)
+                HarpMessage.LessonStart(sequence, totalSteps)
             is InstrumentCommand.LessonStep ->
-                HarpMessage.LessonStep(sequence, sid, index, mask)
+                HarpMessage.LessonStep(sequence, index, mask)
             is InstrumentCommand.LessonResult ->
-                HarpMessage.LessonResult(sequence, sid, result)
+                HarpMessage.LessonResult(sequence, result)
             InstrumentCommand.EndLesson ->
-                HarpMessage.LessonEnd(sequence, sid)
+                HarpMessage.LessonEnd(sequence)
             is InstrumentCommand.PauseLesson ->
                 HarpMessage.LessonPause(
                     sequence,
-                    sid,
                     if (paused) LessonPauseCode.PAUSE else LessonPauseCode.RESUME
                 )
         }
     }
 
     private fun validateDeviceInfo(deviceInfo: HarpMessage.DeviceInfo) {
-        if (deviceInfo.protoMajor != HarpProtocol.VERSION_MAJOR) {
-            throw HarpHandshakeException(
-                "Unsupported HARFA protocol major version: ${deviceInfo.protoMajor}"
-            )
-        }
-        if (deviceInfo.protoMinor > HarpProtocol.VERSION_MINOR) {
-            throw HarpHandshakeException(
-                "Unsupported HARFA protocol minor version: ${deviceInfo.protoMinor}"
-            )
+        if (deviceInfo.protoMajor != HarpProtocol.VERSION_MAJOR || deviceInfo.protoMinor > HarpProtocol.VERSION_MINOR) {
+            throw HarpProtocolVersionException(deviceInfo.protoMajor, deviceInfo.protoMinor)
         }
         if (deviceInfo.stringCount != HarpProtocol.STRING_COUNT) {
             throw HarpHandshakeException(
@@ -422,39 +396,32 @@ class BluetoothInstrumentRepository internal constructor(
     }
 
     private fun requestStateRecoveryIfNeeded() {
-        if (
-            !stateRecoveryRequested ||
-            _connectionState.value != ConnectionState.CONNECTED ||
-            stateRecoveryJob?.isActive == true
-        ) {
-            return
-        }
+        val sessionId = _currentSession.value ?: return
+        if (!stateRecoveryRequested || stateRecoveryJob != null) return
 
+        val flags = StateRequestFlags.CONFIG or
+            if (checkNotNull(deviceCapabilities.value) and Capabilities.BATTERY != 0) StateRequestFlags.BATTERY else 0
         stateRecoveryJob = ioScope.launch {
-            while (stateRecoveryRequested && _connectionState.value == ConnectionState.CONNECTED) {
-                stateRecoveryRequested = false
-                val flags = StateRequestFlags.CONFIG or
-                    if (deviceCapabilities.value?.and(Capabilities.BATTERY) != 0) {
-                        StateRequestFlags.BATTERY
-                    } else {
-                        0
+            try {
+                while (synchronized(connectionLock) {
+                    (_currentSession.value == sessionId && stateRecoveryRequested).also {
+                        if (it) stateRecoveryRequested = false
                     }
-
-                try {
-                    send(InstrumentCommand.RequestState(flags), _currentSession.value ?: break)
-                } catch (exception: CancellationException) {
-                    if (!currentCoroutineContext().isActive) {
-                        throw exception
+                }) {
+                    send(InstrumentCommand.RequestState(flags), sessionId)
+                }
+            } catch (exception: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw exception
+            } catch (exception: Exception) {
+                Log.w(TAG, "Could not request state after a sequence gap", exception)
+            } finally {
+                synchronized(connectionLock) {
+                    if (_currentSession.value == sessionId) {
+                        stateRecoveryJob = null
+                        requestStateRecoveryIfNeeded()
                     }
-                    Log.w(TAG, "State recovery request was interrupted", exception)
-                } catch (exception: Exception) {
-                    Log.e(TAG, "Could not request state after a sequence gap", exception)
-                    break
                 }
             }
-
-            stateRecoveryJob = null
-            requestStateRecoveryIfNeeded()
         }
     }
 
@@ -511,15 +478,12 @@ class BluetoothInstrumentRepository internal constructor(
         }
     }
 
-    private fun handleTransportDisconnected() {
-        val stateBeforeDisconnect = stateMachine.state
-        clearConnectionData()
-
-        if (
-            stateBeforeDisconnect !is ConnectionState.ERROR &&
-            stateBeforeDisconnect != ConnectionState.BLUETOOTH_DISABLED &&
-            stateBeforeDisconnect != ConnectionState.PERMISSION_REQUIRED
-        ) {
+    private fun handleTransportDisconnected(event: TransportEvent.Disconnected) = synchronized(connectionLock) {
+        if (session.currentGeneration != event.generation) return@synchronized
+        if (event.cause is BleWriteTimeoutException) {
+            fail(ConnectionErrorCode.TIMEOUT, event.cause)
+        } else {
+            clearConnectionData()
             transitionTo(ConnectionState.DISCONNECTED)
         }
     }
@@ -545,32 +509,18 @@ class BluetoothInstrumentRepository internal constructor(
         publishState()
     }
 
-    private fun fail(
-        code: ConnectionErrorCode,
-        message: String,
-        exception: Throwable
-    ) {
-        fail(
-            ConnectionError(
-                code = code,
-                detail = exception.message ?: message
-            ),
-            exception
-        )
+    private fun fail(code: ConnectionErrorCode, exception: Throwable) {
+        fail(ConnectionError(code, exception.message), exception)
     }
 
-    private fun fail(
-        state: ConnectionState,
-        message: String,
-        exception: Throwable
-    ) {
-        Log.e(TAG, message, exception)
+    private fun fail(state: ConnectionState, exception: Throwable) {
+        Log.e(TAG, "BLE operation failed", exception)
         clearConnectionData()
         transport.disconnect()
         transitionTo(state)
     }
 
-    private fun transitionTo(next: ConnectionState) {
+    private fun transitionTo(next: ConnectionState) = synchronized(connectionLock) {
         stateMachine.transitionTo(next)
         publishState()
     }

@@ -21,13 +21,13 @@ class GattRxWriterTest {
     private val frame = byteArrayOf(3, 1, 0, 2, 3, 0)
     private val writes = mutableListOf<Pair<ByteArray, Int>>()
     private var startStatus = BluetoothGatt.GATT_SUCCESS
-    private var disconnects = 0
+    private val disconnectCauses = mutableListOf<Throwable>()
     private val writer = GattRxWriter(
         startWrite = { bytes, writeType ->
             writes += bytes to writeType
             startStatus
         },
-        disconnect = { disconnects++ }
+        disconnect = { disconnectCauses += it }
     )
 
     @Test
@@ -42,7 +42,7 @@ class GattRxWriterTest {
 
         writer.onWriteResponse(BluetoothGatt.GATT_SUCCESS)
         result.await()
-        assertEquals(0, disconnects)
+        assertTrue(disconnectCauses.isEmpty())
     }
 
     @Test
@@ -58,7 +58,7 @@ class GattRxWriterTest {
             assertEquals(status, failure.status)
         }
         assertEquals(rejectedStatuses.size, writes.size)
-        assertEquals(0, disconnects)
+        assertTrue(disconnectCauses.isEmpty())
     }
 
     @Test
@@ -74,7 +74,7 @@ class GattRxWriterTest {
         writer.onWriteResponse(BluetoothGatt.GATT_SUCCESS)
         next.await()
         assertEquals(2, writes.size)
-        assertEquals(0, disconnects)
+        assertTrue(disconnectCauses.isEmpty())
     }
 
     @Test
@@ -97,12 +97,13 @@ class GattRxWriterTest {
         advanceTimeBy(999)
         runCurrent()
         assertFalse(result.isCompleted)
-        assertEquals(0, disconnects)
+        assertTrue(disconnectCauses.isEmpty())
 
         advanceTimeBy(1)
         runCurrent()
-        assertTrue(result.await().exceptionOrNull() is BleWriteTimeoutException)
-        assertEquals(1, disconnects)
+        val failure = result.await().exceptionOrNull()
+        assertTrue(failure is BleWriteTimeoutException)
+        assertEquals(failure, disconnectCauses.single())
 
         writer.onWriteResponse(BluetoothGatt.GATT_SUCCESS)
         assertTrue(runCatching { writer.write(frame) }.exceptionOrNull() is CancellationException)
@@ -120,7 +121,7 @@ class GattRxWriterTest {
         assertTrue(result.isCompleted)
         assertTrue(result.await().exceptionOrNull() is CancellationException)
         assertEquals(0L, testScheduler.currentTime)
-        assertEquals(0, disconnects)
+        assertTrue(disconnectCauses.isEmpty())
     }
 
     @Test
@@ -129,7 +130,7 @@ class GattRxWriterTest {
         runCurrent()
 
         pending.cancelAndJoin()
-        assertEquals(1, disconnects)
+        assertTrue(disconnectCauses.single() is CancellationException)
         assertTrue(runCatching { writer.write(frame) }.exceptionOrNull() is CancellationException)
         assertEquals(1, writes.size)
     }

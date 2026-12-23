@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.harpapp.R
 import com.example.harpapp.domain.model.NoteName
+import com.example.harpapp.presentation.ui.connectionErrorDetails
 import com.example.harpapp.presentation.ui.connectionErrorMessage
 import com.example.harpapp.presentation.ui.connectionStateMessage
 import com.example.harpapp.presentation.ui.connectionStateTitle
@@ -185,7 +186,7 @@ private fun HarpContent(
             )
             is HarpUiState.Error -> ConnectionStatusCard(
                 title = stringResource(connectionErrorMessage(uiState.error.code)),
-                message = stringResource(R.string.connection_error_message),
+                message = stringResource(connectionErrorDetails(uiState.error.code)),
                 onNavigateToBluetooth = onNavigateToBluetooth
             )
             is HarpUiState.Connected -> {

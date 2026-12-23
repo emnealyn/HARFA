@@ -45,6 +45,8 @@
     <string name="bluetooth_connection_failed">Nie udało się połączyć z instrumentem.</string>
     <string name="bluetooth_service_discovery_failed">Nie udało się odkryć usług instrumentu.</string>
     <string name="bluetooth_handshake_failed">Handshake z instrumentem nie powiódł się.</string>
+    <string name="bluetooth_protocol_version_mismatch">Niezgodna wersja protokołu harfy</string>
+    <string name="bluetooth_protocol_update_firmware">Zaktualizuj oprogramowanie harfy i połącz się ponownie.</string>
     <string name="bluetooth_connection_timeout">Przekroczono limit czasu połączenia.</string>
     <string name="bluetooth_scan_failed">Nie udało się wyszukać żadnych instrumentów.</string>
     <string name="no_discovered_devices_found">Nie znaleziono instrumentów</string>

@@ -18,6 +18,7 @@ import com.example.harpapp.protocol.v3.HarpProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,11 +33,15 @@ internal class BleGattInstrumentTransport(
     private val appContext = context.applicationContext
     private val bluetoothManager = appContext.getSystemService(BluetoothManager::class.java)
 
-    private val _events = MutableSharedFlow<TransportEvent>(extraBufferCapacity = 16)
+    private val _events = MutableSharedFlow<TransportEvent>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     override val events: Flow<TransportEvent> = _events
 
     private val connectionLock = Any()
     private var bluetoothGatt: BluetoothGatt? = null
+    private var connectionGeneration: Long? = null
     private var connectContinuation: CancellableContinuation<Unit>? = null
     private var discoveredRx: BluetoothGattCharacteristic? = null
     private var readyRx: ReadyRx? = null
@@ -45,6 +50,7 @@ internal class BleGattInstrumentTransport(
 
     override suspend fun connect(
         device: InstrumentDevice,
+        generation: Long,
         onStage: (TransportConnectionStage) -> Unit
     ) {
         BluetoothPermissions.requireConnectPermission(appContext)
@@ -54,6 +60,7 @@ internal class BleGattInstrumentTransport(
                 suspendCancellableCoroutine<Unit> { continuation ->
                     disconnectGatt(notify = false)
                     synchronized(connectionLock) {
+                        connectionGeneration = generation
                         connectionStageCallback = onStage
                         connectContinuation = continuation
                     }
@@ -120,14 +127,15 @@ internal class BleGattInstrumentTransport(
         }
     }
 
-    override suspend fun send(bytes: ByteArray) {
+    override suspend fun send(generation: Long, bytes: ByteArray) {
         require(bytes.isNotEmpty()) { "Cannot send an empty BLE frame" }
         require(bytes.size <= HarpProtocol.MAX_FRAME_SIZE) {
             "BLE frame cannot exceed ${HarpProtocol.MAX_FRAME_SIZE} bytes"
         }
 
-        val writer = synchronized(connectionLock) { readyRx?.writer }
-            ?: throw CancellationException("BLE GATT RX characteristic is unavailable")
+        val writer = synchronized(connectionLock) {
+            readyRx?.writer.takeIf { connectionGeneration == generation }
+        } ?: throw CancellationException("BLE GATT RX is unavailable for connection $generation")
         writer.write(bytes)
     }
 
@@ -141,11 +149,12 @@ internal class BleGattInstrumentTransport(
         expectedConnect: CancellableContinuation<Unit>? = null,
         error: Throwable = CancellationException("BLE GATT connection was cancelled")
     ) {
-        val (gatt, continuation, rx) = synchronized(connectionLock) {
+        val (gatt, generation, continuation, rx) = synchronized(connectionLock) {
             if (expectedGatt != null && bluetoothGatt !== expectedGatt) return
             if (expectedConnect != null && connectContinuation !== expectedConnect) return
-            val detached = Triple(bluetoothGatt, connectContinuation, readyRx)
+            val detached = DetachedConnection(bluetoothGatt, connectionGeneration, connectContinuation, readyRx)
             bluetoothGatt = null
+            connectionGeneration = null
             connectContinuation = null
             connectionStageCallback = null
             discoveredRx = null
@@ -172,8 +181,8 @@ internal class BleGattInstrumentTransport(
         if (continuation?.isActive == true) {
             continuation.resumeWithException(error)
         }
-        if (notify && gatt != null && continuation == null) {
-            _events.tryEmit(TransportEvent.Disconnected)
+        if (notify && generation != null && gatt != null && continuation == null) {
+            _events.tryEmit(TransportEvent.Disconnected(generation, error))
         }
     }
 
@@ -337,7 +346,7 @@ internal class BleGattInstrumentTransport(
                     rx,
                     GattRxWriter(
                         startWrite = { bytes, writeType -> writeRx(gatt, rx, bytes, writeType) },
-                        disconnect = { disconnectGatt(notify = true, expectedGatt = gatt) }
+                        disconnect = { cause -> disconnectGatt(notify = true, expectedGatt = gatt, error = cause) }
                     )
                 )
                 connectionStageCallback?.invoke(TransportConnectionStage.READY_FOR_HANDSHAKE)
@@ -449,13 +458,12 @@ internal class BleGattInstrumentTransport(
         characteristic: BluetoothGattCharacteristic,
         value: ByteArray?
     ) {
-        if (characteristic.uuid != HarpProtocol.TX_CHARACTERISTIC_UUID || !isCurrentGatt(gatt)) {
-            return
-        }
-
+        if (characteristic.uuid != HarpProtocol.TX_CHARACTERISTIC_UUID) return
         val bytes = value ?: return
-        if (!_events.tryEmit(TransportEvent.Data(bytes.copyOf()))) {
-            Log.e(TAG, "Dropping BLE notification because the event buffer is full")
+        synchronized(connectionLock) {
+            if (gatt !== bluetoothGatt) return
+            val generation = connectionGeneration ?: return
+            _events.tryEmit(TransportEvent.Data(generation, bytes.copyOf()))
         }
     }
 
@@ -477,6 +485,13 @@ internal class BleGattInstrumentTransport(
     private data class ReadyRx(
         val characteristic: BluetoothGattCharacteristic,
         val writer: GattRxWriter
+    )
+
+    private data class DetachedConnection(
+        val gatt: BluetoothGatt?,
+        val generation: Long?,
+        val continuation: CancellableContinuation<Unit>?,
+        val rx: ReadyRx?
     )
 
     private companion object {

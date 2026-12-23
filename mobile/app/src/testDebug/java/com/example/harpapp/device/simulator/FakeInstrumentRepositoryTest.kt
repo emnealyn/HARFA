@@ -7,9 +7,9 @@ import com.example.harpapp.domain.model.InstrumentCommand
 import com.example.harpapp.domain.model.InstrumentDevice
 import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.StaleSessionException
-import com.example.harpapp.protocol.BatteryFlags
-import com.example.harpapp.protocol.Capabilities
-import com.example.harpapp.protocol.LessonResultCode
+import com.example.harpapp.protocol.v3.BatteryFlags
+import com.example.harpapp.protocol.v3.Capabilities
+import com.example.harpapp.protocol.v3.LessonResultCode
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
