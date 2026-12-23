@@ -14,6 +14,7 @@ internal sealed interface TransportEvent {
 
 internal enum class TransportConnectionStage {
     CONNECTING,
+    PAIRING,
     DISCOVERING_SERVICES,
     READY_FOR_HANDSHAKE
 }
@@ -29,6 +30,12 @@ internal class BleConnectionTimeoutException(
 internal class BleServiceDiscoveryException(
     message: String
 ) : IOException(message)
+
+internal class BlePairingException(message: String) : IOException(message)
+
+internal class BleBondLostException(message: String) : IOException(message)
+
+internal class BleLinkEncryptionException(message: String) : IOException(message)
 
 internal class BleWriteStartException(val status: Int) :
     IOException("Could not start RX write: status=$status")

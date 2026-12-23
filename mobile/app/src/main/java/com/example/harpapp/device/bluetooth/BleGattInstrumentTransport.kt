@@ -1,6 +1,7 @@
 package com.example.harpapp.device.bluetooth
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
@@ -8,21 +9,25 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.example.harpapp.domain.model.InstrumentDevice
 import com.example.harpapp.protocol.v3.HarpProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
 
@@ -43,11 +48,13 @@ internal class BleGattInstrumentTransport(
     private var bluetoothGatt: BluetoothGatt? = null
     private var connectionGeneration: Long? = null
     private var connectContinuation: CancellableContinuation<Unit>? = null
-    private var discoveredRx: BluetoothGattCharacteristic? = null
+    private var linkSecurity: GattLinkSecurity? = null
+    private var securityReceiver: BroadcastReceiver? = null
+    private var subscription: TxSubscription? = null
     private var readyRx: ReadyRx? = null
-    @Volatile
     private var connectionStageCallback: ((TransportConnectionStage) -> Unit)? = null
 
+    @SuppressLint("MissingPermission") // Checked by BluetoothPermissions before accessing Bluetooth.
     override suspend fun connect(
         device: InstrumentDevice,
         generation: Long,
@@ -55,77 +62,100 @@ internal class BleGattInstrumentTransport(
     ) {
         BluetoothPermissions.requireConnectPermission(appContext)
         onStage(TransportConnectionStage.CONNECTING)
-        try {
-            withTimeout(CONNECTION_TIMEOUT_MS) {
-                suspendCancellableCoroutine<Unit> { continuation ->
-                    disconnectGatt(notify = false)
+        val adapter = bluetoothManager?.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            throw BluetoothUnavailableException("Bluetooth adapter is unavailable or disabled")
+        }
+        val bluetoothDevice = adapter.getRemoteDevice(device.address)
+        val previouslyBonded = bluetoothDevice.bondState == BluetoothDevice.BOND_BONDED
+        val observeEncryption = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+        val security = GattLinkSecurity(previouslyBonded, observeEncryption)
+        val timeout = if (previouslyBonded) CONNECTION_TIMEOUT_MS else CONNECTION_WITH_PAIRING_TIMEOUT_MS
+
+        val ready = withTimeoutOrNull(timeout) {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                disconnectGatt(notify = false)
+                continuation.invokeOnCancellation {
+                    disconnectGatt(notify = true, expectedConnect = continuation)
+                }
+                try {
                     synchronized(connectionLock) {
+                        if (!continuation.isActive) return@suspendCancellableCoroutine
                         connectionGeneration = generation
                         connectionStageCallback = onStage
                         connectContinuation = continuation
-                    }
-
-                    if (
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                        ContextCompat.checkSelfPermission(
+                        linkSecurity = security
+                        securityReceiver = registerSecurityReceiver(bluetoothDevice, security)
+                        bluetoothGatt = bluetoothDevice.connectGatt(
                             appContext,
-                            Manifest.permission.BLUETOOTH_CONNECT
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        failConnection(
-                            BluetoothPermissionRequiredException(
-                                listOf(Manifest.permission.BLUETOOTH_CONNECT)
-                            )
-                        )
-                        return@suspendCancellableCoroutine
+                            false,
+                            gattCallback,
+                            BluetoothDevice.TRANSPORT_LE
+                        ) ?: throw IOException("Could not create Bluetooth GATT connection")
                     }
+                } catch (exception: Exception) {
+                    disconnectGatt(notify = true, expectedConnect = continuation, error = exception)
+                }
+            }
+        }
+        if (ready == null) throw synchronized(connectionLock) { security.onTimeout() }
+    }
 
-                    val bluetoothAdapter = bluetoothManager?.adapter
-                    if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) {
-                        failConnection(
-                            BluetoothUnavailableException(
-                                "Bluetooth adapter is unavailable or disabled"
-                            )
-                        )
-                        return@suspendCancellableCoroutine
-                    }
+    private fun registerSecurityReceiver(
+        device: BluetoothDevice,
+        security: GattLinkSecurity
+    ): BroadcastReceiver {
+        val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            filter.addAction(BluetoothDevice.ACTION_ENCRYPTION_CHANGE)
+            filter.addAction(BluetoothDevice.ACTION_KEY_MISSING)
+        }
+        val receiver = object : BroadcastReceiver() {
+            @SuppressLint("MissingPermission") // Checked before handling each matching event.
+            override fun onReceive(context: Context, intent: Intent) {
+                val source = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                if (source != device) return
+                val gatt = synchronized(connectionLock) {
+                    bluetoothGatt.takeIf { linkSecurity === security }
+                } ?: return
 
-                    val bluetoothDevice = try {
-                        bluetoothAdapter.getRemoteDevice(device.address)
-                    } catch (exception: IllegalArgumentException) {
-                        failConnection(exception)
-                        return@suspendCancellableCoroutine
-                    } catch (exception: SecurityException) {
-                        failConnection(exception)
-                        return@suspendCancellableCoroutine
-                    }
-
-                    continuation.invokeOnCancellation {
-                        disconnectGatt(notify = true, expectedConnect = continuation)
-                    }
-
-                    try {
-                        val gatt = synchronized(connectionLock) {
-                            if (!continuation.isActive) return@suspendCancellableCoroutine
-                            bluetoothDevice.connectGatt(
-                                appContext,
-                                false,
-                                gattCallback,
-                                BluetoothDevice.TRANSPORT_LE
-                            ).also { bluetoothGatt = it }
+                applySecurityEvent(gatt) {
+                    BluetoothPermissions.requireConnectPermission(appContext)
+                    when (intent.action) {
+                        BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                            val reported = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+                            if (device.bondState == reported) it.onBondChanged(reported) else GattLinkSecurity.Action.NONE
                         }
-                        if (gatt == null) {
-                            failConnection(IOException("Could not create Bluetooth GATT connection"))
-                        }
-                    } catch (exception: SecurityException) {
-                        failConnection(exception)
+                        else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                            handleEncryptionEvent(intent, it)
+                        } else GattLinkSecurity.Action.NONE
                     }
                 }
             }
-        } catch (exception: TimeoutCancellationException) {
-            throw BleConnectionTimeoutException("BLE GATT connection timed out")
         }
+        // Bluetooth broadcasts are protected and may come from the Bluetooth stack's own UID.
+        ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        return receiver
     }
+
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+    private fun handleEncryptionEvent(intent: Intent, security: GattLinkSecurity): GattLinkSecurity.Action =
+        when (intent.action) {
+            BluetoothDevice.ACTION_KEY_MISSING -> security.onKeyMissing()
+            BluetoothDevice.ACTION_ENCRYPTION_CHANGE -> {
+                if (intent.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT, BluetoothDevice.ERROR) == BluetoothDevice.TRANSPORT_LE &&
+                    intent.hasExtra(BluetoothDevice.EXTRA_ENCRYPTION_STATUS) &&
+                    intent.hasExtra(BluetoothDevice.EXTRA_ENCRYPTION_ENABLED)
+                ) {
+                    security.onEncryptionChanged(
+                        intent.getIntExtra(BluetoothDevice.EXTRA_ENCRYPTION_STATUS, BluetoothDevice.ERROR),
+                        intent.getBooleanExtra(BluetoothDevice.EXTRA_ENCRYPTION_ENABLED, false),
+                        intent.getIntExtra(BluetoothDevice.EXTRA_KEY_SIZE, 0)
+                    )
+                } else GattLinkSecurity.Action.NONE
+            }
+            else -> GattLinkSecurity.Action.NONE
+        }
 
     override suspend fun send(generation: Long, bytes: ByteArray) {
         require(bytes.isNotEmpty()) { "Cannot send an empty BLE frame" }
@@ -149,19 +179,22 @@ internal class BleGattInstrumentTransport(
         expectedConnect: CancellableContinuation<Unit>? = null,
         error: Throwable = CancellationException("BLE GATT connection was cancelled")
     ) {
-        val (gatt, generation, continuation, rx) = synchronized(connectionLock) {
+        val (gatt, generation, continuation, rx, receiver) = synchronized(connectionLock) {
             if (expectedGatt != null && bluetoothGatt !== expectedGatt) return
             if (expectedConnect != null && connectContinuation !== expectedConnect) return
-            val detached = DetachedConnection(bluetoothGatt, connectionGeneration, connectContinuation, readyRx)
+            val detached = DetachedConnection(bluetoothGatt, connectionGeneration, connectContinuation, readyRx, securityReceiver)
             bluetoothGatt = null
             connectionGeneration = null
             connectContinuation = null
             connectionStageCallback = null
-            discoveredRx = null
+            linkSecurity = null
+            securityReceiver = null
+            subscription = null
             readyRx = null
             detached
         }
         rx?.writer?.close()
+        receiver?.let(appContext::unregisterReceiver)
 
         try {
             if (
@@ -214,24 +247,16 @@ internal class BleGattInstrumentTransport(
             }
 
             if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
-                val error = IOException(
-                    "BLE GATT connection failed: status=$status, state=$newState"
-                )
+                val error = synchronized(connectionLock) {
+                    if (gatt !== bluetoothGatt) return
+                    checkNotNull(linkSecurity).onDisconnected(status, newState)
+                }
                 failConnection(error, gatt)
                 return
             }
 
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                if (!gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)) {
-                    Log.w(TAG, "Could not request high BLE connection priority")
-                }
-                connectionStageCallback?.invoke(TransportConnectionStage.DISCOVERING_SERVICES)
-                if (!gatt.discoverServices()) {
-                    failConnection(
-                        BleServiceDiscoveryException("Could not start GATT service discovery"),
-                        gatt
-                    )
-                }
+                applySecurityEvent(gatt) { it.onConnected(gatt.device.bondState) }
             }
         }
 
@@ -292,17 +317,10 @@ internal class BleGattInstrumentTransport(
                 return
             }
 
-            synchronized(connectionLock) {
-                if (gatt !== bluetoothGatt) return
-                discoveredRx = rx
+            applySecurityEvent(gatt) {
+                subscription = TxSubscription(rx, cccd)
+                it.onServicesDiscovered()
             }
-
-            if (!gatt.setCharacteristicNotification(tx, true)) {
-                failConnection(BleServiceDiscoveryException("Could not enable TX notifications"), gatt)
-                return
-            }
-
-            writeNotificationDescriptor(gatt, cccd)
         }
 
         override fun onDescriptorWrite(
@@ -310,50 +328,31 @@ internal class BleGattInstrumentTransport(
             descriptor: BluetoothGattDescriptor,
             status: Int
         ) {
-            if (descriptor.uuid != CCCD_UUID || !isCurrentGatt(gatt)) return
-
-            if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                ContextCompat.checkSelfPermission(
-                    appContext,
-                    Manifest.permission.BLUETOOTH_CONNECT
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                failConnection(
-                    BluetoothPermissionRequiredException(
-                        listOf(Manifest.permission.BLUETOOTH_CONNECT)
-                    ),
-                    gatt
-                )
-                return
-            }
-
-            if (status != BluetoothGatt.GATT_SUCCESS) {
-                failConnection(
-                    BleServiceDiscoveryException(
-                        "Could not write TX CCCD: status=$status"
-                    ),
-                    gatt
-                )
-                return
-            }
-
-            val continuation = synchronized(connectionLock) {
-                if (gatt !== bluetoothGatt) return
-                val rx = discoveredRx ?: return
-                val connecting = connectContinuation ?: return
-                readyRx = ReadyRx(
-                    rx,
-                    GattRxWriter(
-                        startWrite = { bytes, writeType -> writeRx(gatt, rx, bytes, writeType) },
-                        disconnect = { cause -> disconnectGatt(notify = true, expectedGatt = gatt, error = cause) }
+            try {
+                BluetoothPermissions.requireConnectPermission(appContext)
+                val continuation = synchronized(connectionLock) {
+                    if (gatt !== bluetoothGatt) return
+                    val pending = subscription?.takeIf { descriptor === it.cccd } ?: return
+                    if (linkSecurity?.onCccdResponse(status) != true) return
+                    val connecting = connectContinuation ?: return
+                    readyRx = ReadyRx(
+                        pending.rx,
+                        GattRxWriter(
+                            startWrite = { bytes, writeType -> writeRx(gatt, pending.rx, bytes, writeType) },
+                            disconnect = { cause -> disconnectGatt(notify = true, expectedGatt = gatt, error = cause) }
+                        )
                     )
-                )
-                connectionStageCallback?.invoke(TransportConnectionStage.READY_FOR_HANDSHAKE)
-                connectContinuation = null
-                connecting
+                    subscription = null
+                    connectContinuation = null
+                    connecting
+                }
+                emitStage(gatt, TransportConnectionStage.READY_FOR_HANDSHAKE)
+                continuation.resume(Unit) { _, _, _ -> disconnectGatt(notify = true, expectedGatt = gatt) }
+            } catch (exception: IOException) {
+                failConnection(exception, gatt)
+            } catch (exception: SecurityException) {
+                failConnection(exception, gatt)
             }
-            continuation.resume(Unit) { _, _, _ -> disconnectGatt(notify = true, expectedGatt = gatt) }
         }
 
         @Suppress("DEPRECATION")
@@ -393,7 +392,10 @@ internal class BleGattInstrumentTransport(
         rx: BluetoothGattCharacteristic,
         bytes: ByteArray,
         writeType: Int
-    ): Int {
+    ): Int = synchronized(connectionLock) {
+        if (gatt !== bluetoothGatt || linkSecurity?.canUseRx != true) {
+            throw CancellationException("The secure HARFA GATT link is no longer available")
+        }
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(
@@ -403,7 +405,7 @@ internal class BleGattInstrumentTransport(
         ) {
             throw BluetoothPermissionRequiredException(listOf(Manifest.permission.BLUETOOTH_CONNECT))
         }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.writeCharacteristic(rx, bytes, writeType)
         } else {
             rx.writeType = writeType
@@ -412,45 +414,81 @@ internal class BleGattInstrumentTransport(
         }
     }
 
-    private fun writeNotificationDescriptor(
-        gatt: BluetoothGatt,
-        descriptor: BluetoothGattDescriptor
-    ) {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            ContextCompat.checkSelfPermission(
-                appContext,
-                Manifest.permission.BLUETOOTH_CONNECT
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            failConnection(
-                BluetoothPermissionRequiredException(
-                    listOf(Manifest.permission.BLUETOOTH_CONNECT)
-                ),
-                gatt
-            )
-            return
+    private fun applySecurityEvent(gatt: BluetoothGatt, event: (GattLinkSecurity) -> GattLinkSecurity.Action) {
+        try {
+            val action = synchronized(connectionLock) {
+                if (gatt !== bluetoothGatt) return
+                event(checkNotNull(linkSecurity))
+            }
+            when (action) {
+                GattLinkSecurity.Action.NONE -> Unit
+                GattLinkSecurity.Action.START_BOND -> startBond(gatt)
+                GattLinkSecurity.Action.WAIT_FOR_BOND -> emitStage(gatt, TransportConnectionStage.PAIRING)
+                GattLinkSecurity.Action.DISCOVER_SERVICES -> discoverServices(gatt)
+                GattLinkSecurity.Action.WRITE_CCCD -> writeNotificationDescriptor(gatt)
+            }
+        } catch (exception: IOException) {
+            failConnection(exception, gatt)
+        } catch (exception: SecurityException) {
+            failConnection(exception, gatt)
         }
+    }
 
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-        } else {
-            @Suppress("DEPRECATION")
-            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            @Suppress("DEPRECATION")
-            if (gatt.writeDescriptor(descriptor)) {
-                BluetoothGatt.GATT_SUCCESS
-            } else {
-                BluetoothGatt.GATT_FAILURE
+    @SuppressLint("MissingPermission") // Checked before calling createBond.
+    private fun startBond(gatt: BluetoothGatt) {
+        emitStage(gatt, TransportConnectionStage.PAIRING)
+        val currentState = synchronized(connectionLock) {
+            if (gatt !== bluetoothGatt) return
+            BluetoothPermissions.requireConnectPermission(appContext)
+            if (gatt.device.bondState == BluetoothDevice.BOND_NONE && gatt.device.createBond()) return
+            gatt.device.bondState
+        }
+        // Pairing may have started or finished in Android while this request was being dispatched.
+        applySecurityEvent(gatt) { it.onBondChanged(currentState) }
+    }
+
+    @SuppressLint("MissingPermission") // Checked before using the GATT connection.
+    private fun discoverServices(gatt: BluetoothGatt) {
+        emitStage(gatt, TransportConnectionStage.DISCOVERING_SERVICES)
+        synchronized(connectionLock) {
+            if (gatt !== bluetoothGatt) return
+            BluetoothPermissions.requireConnectPermission(appContext)
+            if (!gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)) {
+                Log.w(TAG, "Could not request high BLE connection priority")
+            }
+            if (!gatt.discoverServices()) {
+                throw BleServiceDiscoveryException("Could not start GATT service discovery")
             }
         }
+    }
 
-        if (result != BluetoothGatt.GATT_SUCCESS) {
-            failConnection(
-                BleServiceDiscoveryException("Could not start TX CCCD write: status=$result"),
-                gatt
-            )
+    @SuppressLint("MissingPermission") // Checked immediately before enabling notifications.
+    @Suppress("DEPRECATION")
+    private fun writeNotificationDescriptor(gatt: BluetoothGatt) {
+        synchronized(connectionLock) {
+            if (gatt !== bluetoothGatt || linkSecurity?.canWriteCccd != true) return
+            val descriptor = subscription?.cccd ?: return
+            BluetoothPermissions.requireConnectPermission(appContext)
+            if (!gatt.setCharacteristicNotification(descriptor.characteristic, true)) {
+                throw BleServiceDiscoveryException("Could not enable TX notifications")
+            }
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            } else {
+                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                if (gatt.writeDescriptor(descriptor)) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE
+            }
+            if (result != BluetoothGatt.GATT_SUCCESS) {
+                throw BleServiceDiscoveryException("Could not start TX CCCD write: status=$result")
+            }
         }
+    }
+
+    private fun emitStage(gatt: BluetoothGatt, stage: TransportConnectionStage) {
+        val callback = synchronized(connectionLock) {
+            connectionStageCallback.takeIf { gatt === bluetoothGatt }
+        }
+        callback?.invoke(stage)
     }
 
     private fun publishNotification(
@@ -461,13 +499,13 @@ internal class BleGattInstrumentTransport(
         if (characteristic.uuid != HarpProtocol.TX_CHARACTERISTIC_UUID) return
         val bytes = value ?: return
         synchronized(connectionLock) {
-            if (gatt !== bluetoothGatt) return
+            if (gatt !== bluetoothGatt || linkSecurity?.canUseRx != true) return
             val generation = connectionGeneration ?: return
             _events.tryEmit(TransportEvent.Data(generation, bytes.copyOf()))
         }
     }
 
-    private fun failConnection(error: Throwable, gatt: BluetoothGatt? = null) {
+    private fun failConnection(error: Throwable, gatt: BluetoothGatt) {
         disconnectGatt(notify = true, expectedGatt = gatt, error = error)
     }
 
@@ -487,16 +525,23 @@ internal class BleGattInstrumentTransport(
         val writer: GattRxWriter
     )
 
+    private data class TxSubscription(
+        val rx: BluetoothGattCharacteristic,
+        val cccd: BluetoothGattDescriptor
+    )
+
     private data class DetachedConnection(
         val gatt: BluetoothGatt?,
         val generation: Long?,
         val continuation: CancellableContinuation<Unit>?,
-        val rx: ReadyRx?
+        val rx: ReadyRx?,
+        val securityReceiver: BroadcastReceiver?
     )
 
     private companion object {
         const val TAG = "BleGattInstrumentTransport"
         const val CONNECTION_TIMEOUT_MS = 15_000L
+        const val CONNECTION_WITH_PAIRING_TIMEOUT_MS = 45_000L
         val CCCD_UUID = java.util.UUID.fromString(
             "00002902-0000-1000-8000-00805F9B34FB"
         )

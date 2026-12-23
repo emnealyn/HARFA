@@ -5,6 +5,7 @@ sealed interface ConnectionState {
     data object PERMISSION_REQUIRED : ConnectionState
     data object SCANNING : ConnectionState
     data object CONNECTING : ConnectionState
+    data object PAIRING : ConnectionState
     data object DISCOVERING_SERVICES : ConnectionState
     data object HANDSHAKING : ConnectionState
     data object CONNECTED : ConnectionState
@@ -16,6 +17,9 @@ sealed interface ConnectionState {
 enum class ConnectionErrorCode {
     SCAN_FAILED,
     CONNECTION_FAILED,
+    PAIRING_FAILED,
+    BOND_LOST,
+    ENCRYPTION_FAILED,
     SERVICE_DISCOVERY_FAILED,
     HANDSHAKE_FAILED,
     UNSUPPORTED_PROTOCOL_VERSION,
@@ -35,6 +39,7 @@ val ConnectionState.isOperationInProgress: Boolean
     get() = when (this) {
         ConnectionState.SCANNING,
         ConnectionState.CONNECTING,
+        ConnectionState.PAIRING,
         ConnectionState.DISCOVERING_SERVICES,
         ConnectionState.HANDSHAKING,
         ConnectionState.DISCONNECTING -> true
@@ -124,6 +129,14 @@ class ConnectionStateMachine(
                     to == ConnectionState.PERMISSION_REQUIRED
 
             ConnectionState.CONNECTING ->
+                to == ConnectionState.PAIRING ||
+                    to == ConnectionState.DISCOVERING_SERVICES ||
+                    to == ConnectionState.DISCONNECTING ||
+                    to == ConnectionState.DISCONNECTED ||
+                    to == ConnectionState.BLUETOOTH_DISABLED ||
+                    to == ConnectionState.PERMISSION_REQUIRED
+
+            ConnectionState.PAIRING ->
                 to == ConnectionState.DISCOVERING_SERVICES ||
                     to == ConnectionState.DISCONNECTING ||
                     to == ConnectionState.DISCONNECTED ||

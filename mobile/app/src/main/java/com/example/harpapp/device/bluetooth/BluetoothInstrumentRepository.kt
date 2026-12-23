@@ -169,11 +169,15 @@ class BluetoothInstrumentRepository internal constructor(
                     connectAndHandshake(device, generation)
                 }
             } catch (exception: CancellationException) {
-                synchronized(connectionLock) {
-                    if (session.currentGeneration == generation) {
-                        clearConnectionData()
-                        transport.disconnect()
-                        transitionTo(ConnectionState.DISCONNECTED)
+                // A GATT closure can cancel the write while the connect coroutine is still active.
+                // Its Disconnected event carries the security error to show to the user.
+                if (!currentCoroutineContext().isActive) {
+                    synchronized(connectionLock) {
+                        if (session.currentGeneration == generation) {
+                            clearConnectionData()
+                            transport.disconnect()
+                            transitionTo(ConnectionState.DISCONNECTED)
+                        }
                     }
                 }
                 throw exception
@@ -262,14 +266,16 @@ class BluetoothInstrumentRepository internal constructor(
         else fail(connectionErrorCode(exception), exception)
     }
 
-    private fun connectionErrorCode(exception: Exception): ConnectionErrorCode = when (exception) {
+    private fun connectionErrorCode(exception: Exception): ConnectionErrorCode = linkSecurityErrorCode(exception) ?: when (exception) {
         is HarpProtocolVersionException -> ConnectionErrorCode.UNSUPPORTED_PROTOCOL_VERSION
         is BleConnectionTimeoutException, is BleWriteTimeoutException -> ConnectionErrorCode.TIMEOUT
         is BleServiceDiscoveryException -> ConnectionErrorCode.SERVICE_DISCOVERY_FAILED
         is HarpHandshakeException -> ConnectionErrorCode.HANDSHAKE_FAILED
         is HarpWriteRejectedException -> when (exception.action) {
             WriteRejectionAction.REJECT, WriteRejectionAction.NEW_HANDSHAKE -> ConnectionErrorCode.HANDSHAKE_FAILED
-            WriteRejectionAction.DISCONNECT, WriteRejectionAction.SECURITY -> ConnectionErrorCode.CONNECTION_FAILED
+            WriteRejectionAction.DISCONNECT -> ConnectionErrorCode.CONNECTION_FAILED
+            // RX can only be used after bonding and a successful protected CCCD write.
+            WriteRejectionAction.SECURITY -> ConnectionErrorCode.BOND_LOST
         }
         is IllegalArgumentException, is IOException -> ConnectionErrorCode.CONNECTION_FAILED
         else -> ConnectionErrorCode.UNKNOWN
@@ -469,8 +475,12 @@ class BluetoothInstrumentRepository internal constructor(
     private fun handleTransportStage(stage: TransportConnectionStage) {
         when (stage) {
             TransportConnectionStage.CONNECTING -> Unit
-            TransportConnectionStage.DISCOVERING_SERVICES ->
+            TransportConnectionStage.PAIRING ->
                 if (stateMachine.state == ConnectionState.CONNECTING) {
+                    transitionTo(ConnectionState.PAIRING)
+                }
+            TransportConnectionStage.DISCOVERING_SERVICES ->
+                if (stateMachine.state == ConnectionState.CONNECTING || stateMachine.state == ConnectionState.PAIRING) {
                     transitionTo(ConnectionState.DISCOVERING_SERVICES)
                 }
 
@@ -480,12 +490,23 @@ class BluetoothInstrumentRepository internal constructor(
 
     private fun handleTransportDisconnected(event: TransportEvent.Disconnected) = synchronized(connectionLock) {
         if (session.currentGeneration != event.generation) return@synchronized
-        if (event.cause is BleWriteTimeoutException) {
-            fail(ConnectionErrorCode.TIMEOUT, event.cause)
+        val errorCode = when (event.cause) {
+            is BleWriteTimeoutException -> ConnectionErrorCode.TIMEOUT
+            else -> linkSecurityErrorCode(event.cause)
+        }
+        if (errorCode != null) {
+            fail(errorCode, event.cause)
         } else {
             clearConnectionData()
             transitionTo(ConnectionState.DISCONNECTED)
         }
+    }
+
+    private fun linkSecurityErrorCode(error: Throwable): ConnectionErrorCode? = when (error) {
+        is BlePairingException -> ConnectionErrorCode.PAIRING_FAILED
+        is BleBondLostException -> ConnectionErrorCode.BOND_LOST
+        is BleLinkEncryptionException -> ConnectionErrorCode.ENCRYPTION_FAILED
+        else -> null
     }
 
     private fun clearConnectionData() {
