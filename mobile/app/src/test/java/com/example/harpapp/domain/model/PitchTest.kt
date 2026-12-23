@@ -49,15 +49,15 @@ class PitchTest {
 
     @Test
     fun `wartosci z tabel note-mapping`() {
-        assertEquals(23, pitch("B0").midi)
+        assertEquals(35, pitch("B1").midi)
         assertEquals(36, pitch("C2").midi)
         assertEquals(60, pitch("C4").midi)
-        assertEquals(73, pitch("C#5").midi)
+        assertEquals(85, pitch("C#6").midi)
     }
 
     @Test
     fun `zapis tekstowy odpowiada notacji z katalogu`() {
-        listOf("G4", "G#4", "Bb3", "C#5", "B0").forEach { raw ->
+        listOf("G4", "G#4", "Bb3", "C#6", "B1").forEach { raw ->
             assertEquals(raw, pitch(raw).toString())
         }
     }
@@ -69,8 +69,8 @@ class PitchTest {
             assertEquals(midi, p.midi)
             assertTrue(p.accidental != Accidental.FLAT)
         }
-        assertEquals("C#5", Pitch.fromMidi(73).toString())
-        assertEquals("B0", Pitch.fromMidi(23).toString())
+        assertEquals("C#6", Pitch.fromMidi(85).toString())
+        assertEquals("B1", Pitch.fromMidi(35).toString())
     }
 
     @Test

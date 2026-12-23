@@ -30,7 +30,7 @@ class LessonValidatorTest {
                 CatalogStep("a", "G4"),
                 CatalogStep("b", ""),
                 CatalogStep("c", "xyz"),
-                CatalogStep("d", "E5"),
+                CatalogStep("d", "E6"),
                 CatalogStep("e", null),
                 null
             )
@@ -41,7 +41,7 @@ class LessonValidatorTest {
                 listOf(
                     CatalogIssue(1, "", CatalogIssueReason.EMPTY),
                     CatalogIssue(2, "xyz", CatalogIssueReason.MALFORMED),
-                    CatalogIssue(3, "E5", CatalogIssueReason.OUT_OF_RANGE),
+                    CatalogIssue(3, "E6", CatalogIssueReason.OUT_OF_RANGE),
                     CatalogIssue(4, null, CatalogIssueReason.EMPTY),
                     CatalogIssue(5, null, CatalogIssueReason.EMPTY)
                 )
@@ -60,15 +60,15 @@ class LessonValidatorTest {
 
     @Test
     fun `granice zakresu harfy`() {
-        assertTrue(LessonValidator.validate("1", "t", listOf(CatalogStep("", "B0"), CatalogStep("", "C#5"))) is LessonValidation.Valid)
+        assertTrue(LessonValidator.validate("1", "t", listOf(CatalogStep("", "B1"), CatalogStep("", "C#6"))) is LessonValidation.Valid)
         assertEquals(
             LessonValidation.Invalid(
                 listOf(
-                    CatalogIssue(0, "Bb0", CatalogIssueReason.OUT_OF_RANGE),
-                    CatalogIssue(1, "D5", CatalogIssueReason.OUT_OF_RANGE)
+                    CatalogIssue(0, "A#1", CatalogIssueReason.OUT_OF_RANGE),
+                    CatalogIssue(1, "D6", CatalogIssueReason.OUT_OF_RANGE)
                 )
             ),
-            LessonValidator.validate("1", "t", listOf(CatalogStep("", "Bb0"), CatalogStep("", "D5")))
+            LessonValidator.validate("1", "t", listOf(CatalogStep("", "A#1"), CatalogStep("", "D6")))
         )
     }
 }

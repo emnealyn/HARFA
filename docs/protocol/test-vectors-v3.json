@@ -111,76 +111,76 @@
       "decoded": { "ver": 3, "type": "BATTERY_STATE", "seq": 0, "percent": 255, "millivolts": 0, "flags": 0 }
     },
     {
-      "name": "string_event_a2",
+      "name": "string_event_a3",
       "spec_ref": "4.7, 9.3",
       "direction": "harp_to_app",
-      "hex": "03 20 03 04 05 2D E8 03",
+      "hex": "03 20 03 04 05 39 E8 03",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 3, "string_id": 5, "midi": 45, "t_ms": 1000 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 3, "string_id": 5, "midi": 57, "t_ms": 1000 }
     },
     {
-      "name": "string_event_a_sharp2",
+      "name": "string_event_a_sharp3",
       "spec_ref": "9.3",
       "direction": "harp_to_app",
-      "hex": "03 20 05 04 05 2E E2 04",
+      "hex": "03 20 05 04 05 3A E2 04",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 5, "string_id": 5, "midi": 46, "t_ms": 1250 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 5, "string_id": 5, "midi": 58, "t_ms": 1250 }
     },
     {
-      "name": "string_event_g3",
+      "name": "string_event_g4",
       "spec_ref": "4.7, 9.4",
       "direction": "harp_to_app",
-      "hex": "03 20 06 04 0B 37 88 13",
+      "hex": "03 20 06 04 0B 43 88 13",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 6, "string_id": 11, "midi": 55, "t_ms": 5000 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 6, "string_id": 11, "midi": 67, "t_ms": 5000 }
     },
     {
       "name": "string_event_first_string",
       "spec_ref": "4.7",
       "direction": "harp_to_app",
-      "hex": "03 20 00 04 00 24 00 00",
+      "hex": "03 20 00 04 00 30 00 00",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 0, "string_id": 0, "midi": 36, "t_ms": 0 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 0, "string_id": 0, "midi": 48, "t_ms": 0 }
     },
     {
       "name": "string_event_last_string_max_values",
       "spec_ref": "4.7, 5.1",
       "direction": "harp_to_app",
-      "hex": "03 20 FF 04 0E 3C FF FF",
+      "hex": "03 20 FF 04 0E 48 FF FF",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 255, "string_id": 14, "midi": 60, "t_ms": 65535 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 255, "string_id": 14, "midi": 72, "t_ms": 65535 }
     },
     {
       "name": "config_state_natural",
       "spec_ref": "4.8, 9.1",
       "direction": "harp_to_app",
-      "hex": "03 21 01 09 01 01 01 01 01 01 01 01 02",
+      "hex": "03 21 01 09 01 01 01 01 01 01 01 01 03",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "CONFIG_STATE", "seq": 1, "octave_shift": 0, "lever": [0, 0, 0, 0, 0, 0, 0], "base_octave": 2 }
+      "decoded": { "ver": 3, "type": "CONFIG_STATE", "seq": 1, "octave_shift": 0, "lever": [0, 0, 0, 0, 0, 0, 0], "base_octave": 3 }
     },
     {
       "name": "config_state_a_sharp",
       "spec_ref": "9.3",
       "direction": "harp_to_app",
-      "hex": "03 21 04 09 01 01 01 01 01 01 02 01 02",
+      "hex": "03 21 04 09 01 01 01 01 01 01 02 01 03",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "CONFIG_STATE", "seq": 4, "octave_shift": 0, "lever": [0, 0, 0, 0, 0, 1, 0], "base_octave": 2 }
+      "decoded": { "ver": 3, "type": "CONFIG_STATE", "seq": 4, "octave_shift": 0, "lever": [0, 0, 0, 0, 0, 1, 0], "base_octave": 3 }
     },
     {
       "name": "config_state_extremes",
       "spec_ref": "4.8",
       "direction": "harp_to_app",
-      "hex": "03 21 10 09 00 00 02 00 02 00 02 00 02",
+      "hex": "03 21 10 09 00 00 02 00 02 00 02 00 03",
       "valid": true,
       "roundtrip": true,
-      "decoded": { "ver": 3, "type": "CONFIG_STATE", "seq": 16, "octave_shift": -1, "lever": [-1, 1, -1, 1, -1, 1, -1], "base_octave": 2 }
+      "decoded": { "ver": 3, "type": "CONFIG_STATE", "seq": 16, "octave_shift": -1, "lever": [-1, 1, -1, 1, -1, 1, -1], "base_octave": 3 }
     },
     {
       "name": "led_set_string0_steady",
@@ -321,19 +321,19 @@
       "name": "compat_string_event_trailing_bytes",
       "spec_ref": "7",
       "direction": "harp_to_app",
-      "hex": "03 20 03 06 05 2D E8 03 AA BB",
+      "hex": "03 20 03 06 05 39 E8 03 AA BB",
       "valid": true,
       "roundtrip": false,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 3, "string_id": 5, "midi": 45, "t_ms": 1000 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 3, "string_id": 5, "midi": 57, "t_ms": 1000 }
     },
     {
       "name": "compat_string_event_max_payload",
       "spec_ref": "2.2, 7",
       "direction": "harp_to_app",
-      "hex": "03 20 03 10 05 2D E8 03 AA AA AA AA AA AA AA AA AA AA AA AA",
+      "hex": "03 20 03 10 05 39 E8 03 AA AA AA AA AA AA AA AA AA AA AA AA",
       "valid": true,
       "roundtrip": false,
-      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 3, "string_id": 5, "midi": 45, "t_ms": 1000 }
+      "decoded": { "ver": 3, "type": "STRING_EVENT", "seq": 3, "string_id": 5, "midi": 57, "t_ms": 1000 }
     },
     {
       "name": "compat_hello_future_minor_with_extra_field",

@@ -3,6 +3,9 @@ package com.example.harpapp.presentation.ui.components.guide
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.example.harpapp.R
+import com.example.harpapp.domain.model.HarpLayout
+import com.example.harpapp.domain.model.OctaveShift
+import com.example.harpapp.presentation.ui.components.harp.octaveRangeText
 
 @Composable
 fun HarpGuideContent() {
@@ -31,9 +34,9 @@ fun HarpGuideContent() {
         title = stringResource(R.string.key_info_octave_title),
         paragraphs = listOf(stringResource(R.string.key_info_octave_body)),
         labeledItems = listOf(
-            stringResource(R.string.key_info_octave_down_position) to stringResource(R.string.key_info_octave_down),
-            stringResource(R.string.key_info_octave_none_position) to stringResource(R.string.key_info_octave_none),
-            stringResource(R.string.key_info_octave_up_position) to stringResource(R.string.key_info_octave_up)
+            stringResource(R.string.key_info_octave_down_position) to octaveRangeText(OctaveShift.DOWN, HarpLayout.BASE_OCTAVE),
+            stringResource(R.string.key_info_octave_none_position) to octaveRangeText(OctaveShift.NONE, HarpLayout.BASE_OCTAVE),
+            stringResource(R.string.key_info_octave_up_position) to octaveRangeText(OctaveShift.UP, HarpLayout.BASE_OCTAVE)
         ),
         alignLabelsToEnd = true
     )

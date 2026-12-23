@@ -92,7 +92,7 @@ Wersja 3.0 nie ma identyfikatora sesji w ramce (pola `sid` z wersji 2.0). Sesją
 - Maksymalna długość ramki: 4 bajty nagłówka + 16 bajtów payloadu = **20 bajtów**.
 - Długość ramki **MUSI** wynosić dokładnie `4 + len`. Ramka o innej długości jest niepoprawna (`MALFORMED`).
 - Pola zarezerwowane i niezdefiniowane bity **MUSZĄ** być wysyłane jako `0` i **MUSZĄ** być ignorowane przy odbiorze.
-- Na diagramach ramki zapisywane są jako ciąg bajtów szesnastkowych, np. `03 20 03 04 05 2D E8 03`.
+- Na diagramach ramki zapisywane są jako ciąg bajtów szesnastkowych, np. `03 20 03 04 05 39 E8 03`.
 
 ---
 
@@ -249,7 +249,7 @@ Zdarzenie przerwania wiązki struny (zagrania struny). Zwolnienie wiązki nie je
 - `t_ms` służy do wyznaczania odstępów pomiędzy kolejnymi zdarzeniami: `Δ = (t2 − t1) mod 65536`. Nie jest to czas bezwzględny.
 - Firmware odpowiada za eliminację drgań (debouncing): jedno przerwanie wiązki = jedno zdarzenie `STRING_EVENT`.
 
-Przykład (struna 5, A2 = MIDI 45, `t_ms = 1000`, `seq = 3`): `03 20 03 04 05 2D E8 03`
+Przykład (struna 5, A3 = MIDI 57, `t_ms = 1000`, `seq = 3`): `03 20 03 04 05 39 E8 03`
 
 ### 4.8 `CONFIG_STATE` (`0x21`, Harfa → Aplikacja)
 
@@ -259,13 +259,13 @@ Aktualne strojenie instrumentu: stan przełączników i transpozycja oktawowa. P
 | :---: | :--- | :--- | :--- |
 | 0 | `octave_shift` | u8 | `OctaveShift + 1` → `0..2` (−1, 0, +1). |
 | 1..7 | `lever[0..6]` | 7 × u8 | `LeverOffset + 1` → `0..2` dla stopni C, D, E, F, G, A, B. |
-| 8 | `base_octave` | u8 | Oktawa najniższej struny (dla C2: `2`). |
+| 8 | `base_octave` | u8 | Oktawa najniższej struny (dla C3: `3`). |
 
 Harfa wysyła `CONFIG_STATE`:
 - po handshake,
 - **natychmiast po każdej zmianie** przełącznika lub transpozycji, zawsze **przed** kolejnym `STRING_EVENT`, którego `midi` uwzględnia tę zmianę.
 
-Przykład (wszystko w pozycji naturalnej, `seq = 1`): `03 21 01 09 01 01 01 01 01 01 01 01 02`
+Przykład (wszystko w pozycji naturalnej, `seq = 1`): `03 21 01 09 01 01 01 01 01 01 01 01 03`
 
 ### 4.9 `LED_SET` (`0x30`, Aplikacja → Harfa)
 
@@ -505,7 +505,7 @@ sequenceDiagram
     A->>H: Write Request: HELLO v3.0 — 03 01 00 02 03 00
     H-->>A: Write Response
     H-->>A: DEVICE_INFO — 03 02 00 0D 03 00 01 00 00 01 0F 0F 00 CD AB 34 12
-    H-->>A: CONFIG_STATE (wszystko naturalne) — 03 21 01 09 01 01 01 01 01 01 01 01 02
+    H-->>A: CONFIG_STATE (wszystko naturalne) — 03 21 01 09 01 01 01 01 01 01 01 01 03
     H-->>A: BATTERY_STATE 80 %, 3900 mV — 03 12 02 04 50 3C 0F 00
 ```
 
@@ -531,15 +531,15 @@ Odwrotnie, harfa 3.0 odpowiada na ramkę z innym `ver` błędem ATT `0x81` i ram
 sequenceDiagram
     participant A as Aplikacja
     participant H as Harfa
-    H-->>A: STRING_EVENT struna 5, A2 (45), t=1000 — 03 20 03 04 05 2D E8 03
+    H-->>A: STRING_EVENT struna 5, A3 (57), t=1000 — 03 20 03 04 05 39 E8 03
     Note over H: przełącznik A → krzyżyk (+1)
-    H-->>A: CONFIG_STATE lever[A]=+1 — 03 21 04 09 01 01 01 01 01 01 02 01 02
-    H-->>A: STRING_EVENT struna 5, A#2 (46), t=1250 — 03 20 05 04 05 2E E2 04
+    H-->>A: CONFIG_STATE lever[A]=+1 — 03 21 04 09 01 01 01 01 01 01 02 01 03
+    H-->>A: STRING_EVENT struna 5, A#3 (58), t=1250 — 03 20 05 04 05 3A E2 04
 ```
 
 ### 9.4 Lekcja
 
-Lekcja z 3 krokami, pierwszy krok to struna 11 (G3, MIDI 55).
+Lekcja z 3 krokami, pierwszy krok to struna 11 (G4, MIDI 67).
 
 ```mermaid
 sequenceDiagram
@@ -550,8 +550,8 @@ sequenceDiagram
     A->>H: Write Request: LESSON_STEP 0, struna 11 — 03 32 02 04 00 00 00 08
     H-->>A: Write Response
     Note over H: dioda nad struną 11 świeci
-    H-->>A: STRING_EVENT struna 11, G3 (55), t=5000 — 03 20 06 04 0B 37 88 13
-    Note over A: oczekiwano 55, zagrano 55 → trafienie
+    H-->>A: STRING_EVENT struna 11, G4 (67), t=5000 — 03 20 06 04 0B 43 88 13
+    Note over A: oczekiwano 67, zagrano 67 → trafienie
     A->>H: Write Request: LESSON_RESULT HIT — 03 33 03 01 01
     H-->>A: Write Response
     Note over A,H: kroki 1 i 2 analogicznie (seq aplikacji 4–7)

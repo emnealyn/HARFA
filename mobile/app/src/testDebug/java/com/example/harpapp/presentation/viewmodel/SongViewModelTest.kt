@@ -71,7 +71,7 @@ class SongViewModelTest {
         songs = listOf(
             song(LESSON_SONG_ID, noteOn(2), noteOn(4)),
             song(INVALID_SONG_ID, "G4", "H4"),
-            song(TUNING_SONG_ID, "F#2", "G2").copy(tuningId = G_MAJOR.id)
+            song(TUNING_SONG_ID, "F#3", "G3").copy(tuningId = G_MAJOR.id)
         ).associateBy { it.id }
         songRepository = InMemorySongRepository(songs)
         attemptRepository = InMemoryLearningStatisticsRepository()
@@ -978,7 +978,7 @@ class SongViewModelTest {
 
         val hint = viewModel.currentStepHint.value
         assertNotNull(hint)
-        assertEquals("F#2", hint!!.pitch.toString())
+        assertEquals("F#3", hint!!.pitch.toString())
         assertEquals(
             listOf(NoteName.F),
             (hint.analysis as TuningAnalysis.NeedsChanges).levers.map { it.name }

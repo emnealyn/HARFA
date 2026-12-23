@@ -29,10 +29,10 @@ class HarpMessageMapperTest {
 
     @Test
     fun stringEventZWektoraTestowegoDajeNoteEvent() {
-        val event = (decodeVector("string_event_a_sharp2") as HarpMessage.StringEvent).toNoteEvent()
+        val event = (decodeVector("string_event_a_sharp3") as HarpMessage.StringEvent).toNoteEvent()
 
-        assertEquals(NoteEvent(StringId.of(5)!!, midi = 46, timestampMs = 1250), event)
-        assertEquals("A#2", event!!.pitch.toString())
+        assertEquals(NoteEvent(StringId.of(5)!!, midi = 58, timestampMs = 1250), event)
+        assertEquals("A#3", event!!.pitch.toString())
     }
 
     @Test
@@ -65,7 +65,7 @@ class HarpMessageMapperTest {
         val state = (decodeVector("config_state_a_sharp") as HarpMessage.ConfigState).toInstrumentState()!!
 
         assertEquals(Accidental.SHARP, state.lever(NoteName.A))
-        assertEquals(46, state.effectiveMidi(StringId.of(5)!!))
+        assertEquals(58, state.effectiveMidi(StringId.of(5)!!))
     }
 
     @Test

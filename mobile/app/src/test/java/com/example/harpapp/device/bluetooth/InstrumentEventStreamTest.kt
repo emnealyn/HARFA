@@ -42,10 +42,10 @@ class InstrumentEventStreamTest {
 
     @Test
     fun stringEventEmitujeIZwracaNoteEvent() {
-        val expected = NoteEvent(StringId.of(11)!!, midi = 55, timestampMs = 5000)
+        val expected = NoteEvent(StringId.of(11)!!, midi = 67, timestampMs = 5000)
 
         val events = collectNoteEvents {
-            assertEquals(expected, stream.accept(message("string_event_g3")))
+            assertEquals(expected, stream.accept(message("string_event_g4")))
         }
 
         assertEquals(listOf(expected), events)

@@ -15,7 +15,7 @@ static const uint8_t hello[] = {0x03, 0x01, 0x00, 0x02, 0x03, 0x00};
 static const uint8_t device_info[] = {0x03, 0x02, 0x00, 0x0D, 0x03, 0x00, 0x01, 0x00, 0x00,
                                       0x01, 0x0F, 0x0F, 0x00, 0xCD, 0xAB, 0x34, 0x12};
 static const uint8_t config_state[] = {0x03, 0x21, 0x01, 0x09, 0x01, 0x01, 0x01,
-                                       0x01, 0x01, 0x01, 0x01, 0x01, 0x02};
+                                       0x01, 0x01, 0x01, 0x01, 0x01, 0x03};
 static const uint8_t battery_state[] = {0x03, 0x12, 0x02, 0x04, 0x50, 0x3C, 0x0F, 0x00};
 
 static uint32_t now_ms;
@@ -63,7 +63,7 @@ static harfa_session_config_t default_config(void)
 static void connect(setup_t *s, const harfa_session_config_t *cfg)
 {
     now_ms = 1000;
-    config = (harfa_config_state_t){0, {0}, 2};
+    config = (harfa_config_state_t){0, {0}, 3};
     battery = (harfa_battery_state_t){80, 3900, 0};
     led_mask = 0;
     led_mode = HARFA_LED_MODE_STEADY;
@@ -173,7 +173,7 @@ static void test_decoder_errors_in_session(void)
     static const uint8_t bad_mask[] = {0x03, 0x30, 0x05, 0x03, 0x00, 0x80, 0x00};
     static const uint8_t bad_len[] = {0x03, 0x30, 0x05, 0x09, 0x00};
     static const uint8_t unknown[] = {0x03, 0x99, 0x00, 0x00};
-    static const uint8_t event[] = {0x03, 0x20, 0x03, 0x04, 0x05, 0x2D, 0xE8, 0x03};
+    static const uint8_t event[] = {0x03, 0x20, 0x03, 0x04, 0x05, 0x39, 0xE8, 0x03};
     setup_t s;
 
     connect_default(&s);
@@ -525,10 +525,10 @@ static void test_session_end_stops_lesson(void)
 
 static void test_free_play_sequence(void)
 {
-    static const uint8_t a2[] = {0x03, 0x20, 0x03, 0x04, 0x05, 0x2D, 0xE8, 0x03};
+    static const uint8_t a3[] = {0x03, 0x20, 0x03, 0x04, 0x05, 0x39, 0xE8, 0x03};
     static const uint8_t a_sharp[] = {0x03, 0x21, 0x04, 0x09, 0x01, 0x01, 0x01,
-                                      0x01, 0x01, 0x01, 0x02, 0x01, 0x02};
-    static const uint8_t a_sharp2[] = {0x03, 0x20, 0x05, 0x04, 0x05, 0x2E, 0xE2, 0x04};
+                                      0x01, 0x01, 0x01, 0x02, 0x01, 0x03};
+    static const uint8_t a_sharp3[] = {0x03, 0x20, 0x05, 0x04, 0x05, 0x3A, 0xE2, 0x04};
     setup_t s;
 
     start(&s);
@@ -538,16 +538,16 @@ static void test_free_play_sequence(void)
     harfa_session_poll(&s.session, now_ms);
     harfa_session_string_played(&s.session, 5, 1250);
     CHECK(s.link.count == 3);
-    CHECK(SENT(&s, 0, a2));
+    CHECK(SENT(&s, 0, a3));
     CHECK(SENT(&s, 1, a_sharp));
-    CHECK(SENT(&s, 2, a_sharp2));
+    CHECK(SENT(&s, 2, a_sharp3));
 
     drain(&s);
     config.octave_shift = 1;
     harfa_session_string_played(&s.session, 5, 1300);
     CHECK(s.link.count == 2);
     CHECK(queued_type(&s, 0) == HARFA_MSG_CONFIG_STATE);
-    CHECK(queued_byte(&s, 1, 1) == 58);
+    CHECK(queued_byte(&s, 1, 1) == 70);
 }
 
 static void test_string_never_precedes_its_config(void)
@@ -568,7 +568,7 @@ static void test_string_never_precedes_its_config(void)
     harfa_session_string_played(&s.session, 0, 0);
     CHECK(queued_type(&s, HARFA_LINK_QUEUE_CAP - 2) == HARFA_MSG_CONFIG_STATE);
     CHECK(queued_type(&s, HARFA_LINK_QUEUE_CAP - 1) == HARFA_MSG_STRING_EVENT);
-    CHECK(queued_byte(&s, HARFA_LINK_QUEUE_CAP - 1, 1) == 37);
+    CHECK(queued_byte(&s, HARFA_LINK_QUEUE_CAP - 1, 1) == 49);
 }
 
 static void test_battery_flags_are_immediate(void)

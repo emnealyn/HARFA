@@ -72,6 +72,19 @@ class CatalogAssetTest {
     }
 
     @Test
+    fun `kazdy utwor da sie zagrac bez zmiany oktawy`() {
+        songs.forEach { song ->
+            val state = tunings.getValue(song.tuningId!!).toInstrumentState()
+            val unplayable = song.lyricsWithNotes.orEmpty()
+                .mapNotNull { (Pitch.parse(it?.note) as? PitchParseResult.Valid)?.pitch }
+                .filter { state.stringFor(it) == null }
+
+            assertEquals(OctaveShift.NONE, state.octaveShift)
+            assertTrue("${song.title}: $unplayable", unplayable.isEmpty())
+        }
+    }
+
+    @Test
     fun `kazde strojenie ma informacje z dzwiekami zgodnymi z przelacznikami`() {
         val suffix = mapOf(Accidental.FLAT to "b", Accidental.NATURAL to "", Accidental.SHARP to "#")
         tunings.values.forEach { tuning ->

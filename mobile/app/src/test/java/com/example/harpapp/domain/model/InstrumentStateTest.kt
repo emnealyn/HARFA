@@ -28,37 +28,37 @@ class InstrumentStateTest {
 
     @Test
     fun `strojenie bazowe zgodne z tabela note-mapping 2`() {
-        val expectedMidi = listOf(36, 38, 40, 41, 43, 45, 47, 48, 50, 52, 53, 55, 57, 59, 60)
+        val expectedMidi = listOf(48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72)
         StringId.ALL.forEach { id ->
             assertEquals("struna ${id.index}", expectedMidi[id.index], InstrumentState.DEFAULT.effectiveMidi(id))
         }
     }
 
     @Test
-    fun `przelacznik A w gore podnosi strune 5 do A#2 (protokol 9_3)`() {
+    fun `przelacznik A w gore podnosi strune 5 do A#3 (protokol 9_3)`() {
         val state = InstrumentState.DEFAULT.withLever(NoteName.A, Accidental.SHARP)
 
-        assertEquals(46, state.effectiveMidi(string(5)))
-        assertEquals(58, state.effectiveMidi(string(12)))
-        assertEquals(43, state.effectiveMidi(string(4)))
+        assertEquals(58, state.effectiveMidi(string(5)))
+        assertEquals(70, state.effectiveMidi(string(12)))
+        assertEquals(55, state.effectiveMidi(string(4)))
     }
 
     @Test
-    fun `transpozycja w gore daje G4 na strunie 11`() {
+    fun `transpozycja w gore daje G5 na strunie 11`() {
         val state = InstrumentState(octaveShift = OctaveShift.UP)
 
-        assertEquals(67, state.effectiveMidi(string(11)))
+        assertEquals(79, state.effectiveMidi(string(11)))
     }
 
     @Test
     fun `stringFor zalezy od strojenia`() {
-        assertNull(InstrumentState.DEFAULT.stringFor(pitch("G4")))
-        assertEquals(string(11), InstrumentState(octaveShift = OctaveShift.UP).stringFor(pitch("G4")))
-        assertEquals(string(4), InstrumentState.DEFAULT.stringFor(pitch("G2")))
-        assertNull(InstrumentState.DEFAULT.stringFor(pitch("G#2")))
+        assertNull(InstrumentState.DEFAULT.stringFor(pitch("G5")))
+        assertEquals(string(11), InstrumentState(octaveShift = OctaveShift.UP).stringFor(pitch("G5")))
+        assertEquals(string(4), InstrumentState.DEFAULT.stringFor(pitch("G3")))
+        assertNull(InstrumentState.DEFAULT.stringFor(pitch("G#3")))
         assertEquals(
             string(4),
-            InstrumentState.DEFAULT.withLever(NoteName.G, Accidental.SHARP).stringFor(pitch("Ab2"))
+            InstrumentState.DEFAULT.withLever(NoteName.G, Accidental.SHARP).stringFor(pitch("Ab3"))
         )
     }
 

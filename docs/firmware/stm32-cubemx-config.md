@@ -319,7 +319,7 @@ Włączyć notyfikacje na TX, a potem zapisywać do RX (Write Request):
 | Ramka lub działanie | Oczekiwany efekt |
 |---|---|
 | `03 01 00 02 03 00` | `DEVICE_INFO`, `CONFIG_STATE`, `BATTERY_STATE` |
-| SW1 | `STRING_EVENT` struny 0, MIDI 36 |
+| SW1 | `STRING_EVENT` struny 0, MIDI 48 |
 | `03 30 01 03 07 00 01` | migają trzy diody |
 | `03 31 02 02 03 00` | start lekcji, diody gasną |
 | `03 32 03 04 00 00 02 00` | świeci LED2 |
