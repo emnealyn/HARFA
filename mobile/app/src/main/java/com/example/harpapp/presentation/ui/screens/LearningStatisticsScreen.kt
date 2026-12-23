@@ -87,21 +87,7 @@ fun LearningStatisticsContent(
         if (statistics.completedLessons == 0) {
             EmptyLearningStatistics()
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                LearningActivityCalendar(
-                    completedLessonTimestamps = statistics.completedLessonTimestamps,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    LearningStatisticsSummary(statistics = statistics)
-                }
-            }
+            LearningStatisticsSummary(statistics = statistics)
         }
     }
 }
@@ -113,6 +99,7 @@ private fun EmptyLearningStatistics() {
             .fillMaxWidth()
             .fillMaxHeight()
             .widthIn(max = 600.dp)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -152,6 +139,10 @@ private fun LearningStatisticsSummary(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        LearningActivityCalendar(
+            completedLessonTimestamps = statistics.completedLessonTimestamps
+        )
+
         StatisticsRow {
             StatisticsCard(
                 label = stringResource(R.string.progress_completed_lessons),

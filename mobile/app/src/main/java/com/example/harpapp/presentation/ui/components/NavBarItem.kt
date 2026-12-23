@@ -17,3 +17,11 @@ sealed class NavBarItem(
     object Progress : NavBarItem(Routes.PROGRESS, R.string.nav_progress, Icons.Default.BarChart)
     object Settings : NavBarItem(Routes.SETTINGS, R.string.nav_settings, Icons.Default.Settings)
 }
+
+val mainNavItems = listOf(
+    NavBarItem.Home,
+    NavBarItem.Song,
+    NavBarItem.Harp,
+    NavBarItem.Progress,
+    NavBarItem.Settings
+)

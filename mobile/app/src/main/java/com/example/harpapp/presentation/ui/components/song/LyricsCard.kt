@@ -49,6 +49,7 @@ fun LyricsCard(
     fillHeight: Boolean = false,
     containerAlpha: Float = 0.3f,
     contentPadding: Dp = 16.dp,
+    scrollTrigger: Any? = null,
     header: (@Composable () -> Unit)? = null
 ) {
     Card(
@@ -88,7 +89,9 @@ fun LyricsCard(
                 LyricsDisplay(
                     lyrics = lyrics,
                     currentNoteIndex = currentNoteIndex,
-                    learningComplete = learningComplete
+                    learningComplete = learningComplete,
+                    isPaused = isPaused,
+                    scrollTrigger = scrollTrigger
                 )
             }
             LessonPausedOverlay(

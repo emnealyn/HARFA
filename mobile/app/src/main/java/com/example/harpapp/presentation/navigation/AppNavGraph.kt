@@ -1,8 +1,13 @@
 package com.example.harpapp.presentation.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -25,6 +30,7 @@ import com.example.harpapp.R
 import com.example.harpapp.di.AppContainer
 import com.example.harpapp.presentation.ui.components.GuideFab
 import com.example.harpapp.presentation.ui.components.NavBar
+import com.example.harpapp.presentation.ui.components.NavSideBar
 import com.example.harpapp.presentation.ui.components.TopBar
 import com.example.harpapp.presentation.ui.screens.BluetoothScreen
 import com.example.harpapp.presentation.ui.screens.HarpScreen
@@ -35,6 +41,7 @@ import com.example.harpapp.presentation.ui.screens.LearningStatisticsScreen
 import com.example.harpapp.presentation.ui.screens.SettingsScreen
 import com.example.harpapp.presentation.ui.screens.SongEmptyScreen
 import com.example.harpapp.presentation.ui.screens.SongScreen
+import com.example.harpapp.presentation.ui.isLowWindow
 import com.example.harpapp.initialization.AppInitializationState
 import com.example.harpapp.presentation.viewmodel.BluetoothViewModel
 import com.example.harpapp.presentation.viewmodel.GuideViewModel
@@ -110,11 +117,12 @@ fun AppNavGraph(
         ?.arguments
         ?.getString("songId")
 
-    LaunchedEffect(activeSongId) {
-        if (activeSongId == null) {
-            songViewModel.endSession()
-        } else {
-            songViewModel.startSession(activeSongId)
+    val isRouteKnown = currentRoute != null
+
+    LaunchedEffect(isRouteKnown, activeSongId) {
+        when {
+            activeSongId != null -> songViewModel.startSession(activeSongId)
+            isRouteKnown -> songViewModel.endSession()
         }
     }
 
@@ -213,172 +221,199 @@ fun AppNavGraph(
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            val showGuideFab = showGuideButton &&
-                currentRoute != null &&
-                normalizedRoute in setOf(Routes.HOME, Routes.SONG, Routes.HARP, Routes.SETTINGS) &&
-                !(normalizedRoute == Routes.SONG && isLearningMode)
-            if (showGuideFab) {
-                GuideFab(onClick = ::navigateToGuide)
-            }
-        },
-        topBar = {
-            val title = when (normalizedRoute) {
-                Routes.HOME -> stringResource(R.string.app_name)
-                Routes.PROGRESS -> stringResource(R.string.progress_title)
-                Routes.SETTINGS -> stringResource(R.string.nav_settings)
-                Routes.BLUETOOTH -> stringResource(R.string.title_bluetooth)
-                Routes.HARP -> stringResource(R.string.title_harp)
-                Routes.SONG -> stringResource(R.string.title_song_details)
-                Routes.GUIDE -> stringResource(R.string.key_info_screen_title)
-                Routes.DEV_SIMULATOR -> "Symulator harfy" //to jest tylko w trybie debug więc nie dodawałam tego do string.xml
-                else -> stringResource(R.string.app_name)
-            }
+    fun onNavItemClick(targetRoute: String) {
+        if (targetRoute == Routes.HOME) {
+            navigateToHome()
+            return
+        }
 
-            if (currentRoute != null) {
-                TopBar(
-                    title = title,
-                    onBackClick = ::navigateBackFromCurrentRoute,
-                    showBackButton = !isTopLevelRoute,
-                    isBluetoothConnected = isBluetoothConnected,
-                    onBluetoothClick = ::navigateToBluetooth,
-                    connectedDeviceName = connectedDeviceName,
-                    batteryStatus = batteryStatus
-                )
-            }
-        },
-        bottomBar = {
-            if (currentRoute != null) {
-                NavBar(
-                    currentRoute = normalizedRoute,
-                    onNavigate = { targetRoute ->
-                        if (targetRoute == Routes.HOME) {
-                            navigateToHome()
-                        } else {
-                            val finalRoute = if (targetRoute == Routes.SONG) {
-                                songViewModel.song.value?.id
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { songId -> Routes.createSongRoute(songId) }
-                                    ?: Routes.SONG
-                            } else {
-                                targetRoute
-                            }
+        val finalRoute = if (targetRoute == Routes.SONG) {
+            songViewModel.song.value?.id
+                ?.takeIf { it.isNotBlank() }
+                ?.let { songId -> Routes.createSongRoute(songId) }
+                ?: Routes.SONG
+        } else {
+            targetRoute
+        }
 
-                            navigateToTopLevel(finalRoute)
+        navigateToTopLevel(finalRoute)
+    }
+
+    val lowWindow = isLowWindow()
+    val showSideBar = lowWindow && currentRoute != null
+
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (showSideBar) {
+            NavSideBar(
+                currentRoute = normalizedRoute,
+                onNavigate = ::onNavItemClick
+            )
+        }
+
+        Scaffold(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (showSideBar) {
+                        Modifier.consumeWindowInsets(
+                            NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = {
+                val showGuideFab = showGuideButton &&
+                    currentRoute != null &&
+                    normalizedRoute in setOf(Routes.HOME, Routes.SONG, Routes.HARP, Routes.SETTINGS) &&
+                    !(normalizedRoute == Routes.SONG && isLearningMode)
+                if (showGuideFab) {
+                    GuideFab(onClick = ::navigateToGuide)
+                }
+            },
+            topBar = {
+                val title = when (normalizedRoute) {
+                    Routes.HOME -> stringResource(R.string.app_name)
+                    Routes.PROGRESS -> stringResource(R.string.progress_title)
+                    Routes.SETTINGS -> stringResource(R.string.nav_settings)
+                    Routes.BLUETOOTH -> stringResource(R.string.title_bluetooth)
+                    Routes.HARP -> stringResource(R.string.title_harp)
+                    Routes.SONG -> stringResource(R.string.title_song_details)
+                    Routes.GUIDE -> stringResource(R.string.key_info_screen_title)
+                    Routes.DEV_SIMULATOR -> "Symulator harfy" //to jest tylko w trybie debug więc nie dodawałam tego do string.xml
+                    else -> stringResource(R.string.app_name)
+                }
+
+                if (currentRoute != null) {
+                    TopBar(
+                        title = title,
+                        onBackClick = ::navigateBackFromCurrentRoute,
+                        showBackButton = !isTopLevelRoute,
+                        isBluetoothConnected = isBluetoothConnected,
+                        onBluetoothClick = ::navigateToBluetooth,
+                        compact = lowWindow,
+                        connectedDeviceName = connectedDeviceName,
+                        batteryStatus = batteryStatus
+                    )
+                }
+            },
+            bottomBar = {
+                if (currentRoute != null && !lowWindow) {
+                    NavBar(
+                        currentRoute = normalizedRoute,
+                        onNavigate = ::onNavItemClick
+                    )
+                }
+            }
+        ) { innerPadding ->
+
+            Box(modifier = Modifier.padding(innerPadding)) {
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME
+            ) {
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        viewModel = homeViewModel,
+                        onNavigateToSong = { songId ->
+                            navigateToSong(songId)
                         }
-                    }
-                )
-            }
-        }
-    ) { innerPadding ->
-
-        Box(modifier = Modifier.padding(innerPadding)) {
-        NavHost(
-            navController = navController,
-            startDestination = Routes.HOME
-        ) {
-            composable(Routes.HOME) {
-                HomeScreen(
-                    viewModel = homeViewModel,
-                    onNavigateToSong = { songId ->
-                        navigateToSong(songId)
-                    }
-                )
-            }
-
-            composable(Routes.PROGRESS) {
-                LearningStatisticsScreen(
-                    viewModel = learningStatisticsViewModel
-                )
-            }
-
-            composable(Routes.SONG) {
-                SongEmptyScreen(
-                    onNavigateToHome = {
-                        navigateToTopLevel(Routes.HOME)
-                    }
-                )
-            }
-
-            composable(
-                route = Routes.SONG_PATTERN,
-                arguments = listOf(
-                    navArgument("songId") { type = NavType.StringType }
-                )
-            ) { backStackEntry ->
-                val songId = backStackEntry.arguments?.getString("songId").orEmpty()
-                SongScreen(
-                    songId = songId,
-                    viewModel = songViewModel,
-                    onNavigateToHarp = {
-                        navigateToHarp(songId)
-                    },
-                    onNavigateToBluetooth = ::navigateToBluetooth,
-                    onNavigateToGuide = ::navigateToGuide,
-                    onNavigateToProgress = {
-                        songViewModel.dismissLearningCompleteDialog()
-                        navigateToTopLevel(Routes.PROGRESS)
-                    }
-                )
-            }
-
-            composable(Routes.SETTINGS) {
-                SettingsScreen(
-                    viewModel = settingsViewModel,
-                    onNavigateToBluetooth = ::navigateToBluetooth,
-                    devTools = appContainer.devTools,
-                    onNavigateToSimulator = ::navigateToSimulator
-                )
-            }
-
-            composable(
-                route = Routes.HARP_PATTERN,
-                arguments = listOf(
-                    navArgument("songId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                )
-            ) { backStackEntry ->
-                val targetSongId = backStackEntry.arguments?.getString("songId")
-                LaunchedEffect(targetSongId) {
-                    harpViewModel.setTargetSong(targetSongId)
+                    )
                 }
-                HarpScreen(
-                    viewModel = harpViewModel,
-                    onNavigateToBluetooth = ::navigateToBluetooth,
-                    onBackToSong = {
-                        targetSongId?.let(::navigateBackToSong)
-                    },
-                    onNavigateToGuide = ::navigateToGuide
-                )
-            }
 
-            composable(Routes.GUIDE) {
-                val guideViewModel: GuideViewModel = viewModel(factory = appContainer.guideViewModelFactory)
-                val tunings by guideViewModel.tunings.collectAsState()
-                GuideScreen(tunings = tunings)
-            }
+                composable(Routes.PROGRESS) {
+                    LearningStatisticsScreen(
+                        viewModel = learningStatisticsViewModel
+                    )
+                }
 
-            composable(Routes.BLUETOOTH) {
-                BluetoothScreen(
-                    viewModel = bluetoothViewModel
-                )
-            }
+                composable(Routes.SONG) {
+                    SongEmptyScreen(
+                        onNavigateToHome = {
+                            navigateToTopLevel(Routes.HOME)
+                        }
+                    )
+                }
 
-            appContainer.devTools?.let { devTools ->
-                composable(Routes.DEV_SIMULATOR) {
-                    devTools.SimulatorPanel()
+                composable(
+                    route = Routes.SONG_PATTERN,
+                    arguments = listOf(
+                        navArgument("songId") { type = NavType.StringType }
+                    )
+                ) { backStackEntry ->
+                    val songId = backStackEntry.arguments?.getString("songId").orEmpty()
+                    SongScreen(
+                        songId = songId,
+                        viewModel = songViewModel,
+                        onNavigateToHarp = {
+                            navigateToHarp(songId)
+                        },
+                        onNavigateToBluetooth = ::navigateToBluetooth,
+                        onNavigateToGuide = ::navigateToGuide,
+                        onNavigateToProgress = {
+                            songViewModel.dismissLearningCompleteDialog()
+                            navigateToTopLevel(Routes.PROGRESS)
+                        }
+                    )
+                }
+
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        viewModel = settingsViewModel,
+                        onNavigateToBluetooth = ::navigateToBluetooth,
+                        devTools = appContainer.devTools,
+                        onNavigateToSimulator = ::navigateToSimulator
+                    )
+                }
+
+                composable(
+                    route = Routes.HARP_PATTERN,
+                    arguments = listOf(
+                        navArgument("songId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    )
+                ) { backStackEntry ->
+                    val targetSongId = backStackEntry.arguments?.getString("songId")
+                    LaunchedEffect(targetSongId) {
+                        harpViewModel.setTargetSong(targetSongId)
+                    }
+                    HarpScreen(
+                        viewModel = harpViewModel,
+                        onNavigateToBluetooth = ::navigateToBluetooth,
+                        onBackToSong = {
+                            targetSongId?.let(::navigateBackToSong)
+                        },
+                        onNavigateToGuide = ::navigateToGuide
+                    )
+                }
+
+                composable(Routes.GUIDE) {
+                    val guideViewModel: GuideViewModel = viewModel(factory = appContainer.guideViewModelFactory)
+                    val tunings by guideViewModel.tunings.collectAsState()
+                    GuideScreen(tunings = tunings)
+                }
+
+                composable(Routes.BLUETOOTH) {
+                    BluetoothScreen(
+                        viewModel = bluetoothViewModel
+                    )
+                }
+
+                appContainer.devTools?.let { devTools ->
+                    composable(Routes.DEV_SIMULATOR) {
+                        devTools.SimulatorPanel()
+                    }
                 }
             }
-        }
 
-        if (currentRoute?.startsWith("song/") == true) {
-            appContainer.devTools?.FloatingStrings(Modifier.fillMaxSize())
-        }
+            if (currentRoute?.startsWith("song/") == true) {
+                appContainer.devTools?.FloatingStrings(Modifier.fillMaxSize())
+            }
+            }
         }
     }
 }

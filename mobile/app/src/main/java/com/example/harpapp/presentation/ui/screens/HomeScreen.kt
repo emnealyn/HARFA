@@ -3,6 +3,7 @@ package com.example.harpapp.presentation.ui.screens
 import android.content.res.Configuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.example.harpapp.presentation.ui.isLowWindow
 import com.example.harpapp.presentation.viewmodel.HomeViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,6 +87,7 @@ fun HomeContent(
     var expanded by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val headerTopPadding = if (isLowWindow()) 0.dp else 12.dp
 
     val searchSection = @Composable {
         Column {
@@ -94,7 +96,7 @@ fun HomeContent(
                 fontSize = if (isLandscape) 20.sp else 25.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                modifier = Modifier.padding(top = headerTopPadding, bottom = 8.dp)
             )
 
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -196,7 +198,7 @@ fun HomeContent(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = headerTopPadding, bottom = 8.dp)
                 )
 
                 SongList(

@@ -31,21 +31,25 @@ import com.example.harpapp.presentation.ui.theme.HARPAppTheme
 import com.example.harpapp.presentation.ui.theme.TopBarTitleTextStyle
 import com.example.harpapp.presentation.ui.theme.extendedColors
 
+private val CompactTopBarHeight = 48.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopBar(
     title: String,
     onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
     isBluetoothConnected: Boolean,
     onBluetoothClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    compact: Boolean = false,
     connectedDeviceName: String? = null,
     batteryStatus: BatteryStatus? = null
 ) {
     val colors = MaterialTheme.colorScheme
     TopAppBar(
         modifier = modifier,
+        expandedHeight = if (compact) CompactTopBarHeight else TopAppBarDefaults.TopAppBarExpandedHeight,
         title = {
             Text(
                 text = title,
