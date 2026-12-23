@@ -28,6 +28,14 @@ internal class BleServiceDiscoveryException(
     message: String
 ) : IOException(message)
 
+internal class BleWriteStartException(val status: Int) :
+    IOException("Could not start RX write: status=$status")
+
+internal class BleWriteResponseException(val status: Int) :
+    IOException("RX write failed: status=$status")
+
+internal class BleWriteTimeoutException : IOException("No ATT write response received within 1 s")
+
 internal interface InstrumentTransport {
     val events: Flow<TransportEvent>
 
@@ -36,6 +44,7 @@ internal interface InstrumentTransport {
         onStage: (TransportConnectionStage) -> Unit
     )
 
+    /** Waits for the write response. Rejected writes throw [BleWriteResponseException]. */
     suspend fun send(bytes: ByteArray)
 
     fun disconnect()
