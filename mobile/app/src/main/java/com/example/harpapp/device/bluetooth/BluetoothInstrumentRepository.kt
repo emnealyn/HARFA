@@ -61,6 +61,8 @@ class BluetoothInstrumentRepository internal constructor(
         deviceCapabilities.map { it?.let(::instrumentCapabilitiesOf) ?: InstrumentCapabilities.NONE }
     private val _currentSession = MutableStateFlow<SessionId?>(null)
     override val currentSession: StateFlow<SessionId?> = _currentSession.asStateFlow()
+    private var activeDevice: InstrumentDevice? = null
+    private var securityRecoveryAttempted = false
     private var stateRecoveryRequested = false
     private var stateRecoveryJob: Job? = null
 
@@ -152,53 +154,78 @@ class BluetoothInstrumentRepository internal constructor(
 
         awaitPreviousOperation("connecting", cancelScanning = true)
         runExclusive("connecting") {
-            var generation = openConnection()
-            try {
+            val generation = synchronized(connectionLock) {
+                securityRecoveryAttempted = false
+                openConnection(device)
+            }
+            connectWithRecovery(device, generation)
+        }
+    }
+
+    private suspend fun connectWithRecovery(device: InstrumentDevice, initialGeneration: Long) {
+        var generation = initialGeneration
+        var handshakeRestarted = false
+        try {
+            while (true) {
                 try {
                     connectAndHandshake(device, generation)
+                    return
+                } catch (exception: BleAttSecurityException) {
+                    generation = synchronized(connectionLock) {
+                        requireCurrentConnection(generation)
+                        if (securityRecoveryAttempted) throw exception
+                        securityRecoveryAttempted = true
+                        Log.w(TAG, "Reopening HARFA BLE connection to restore security", exception)
+                        reopenConnection(device)
+                    }
                 } catch (exception: HarpWriteRejectedException) {
-                    if (exception.action != WriteRejectionAction.NEW_HANDSHAKE) throw exception
+                    if (exception.action != WriteRejectionAction.NEW_HANDSHAKE || handshakeRestarted) throw exception
+                    handshakeRestarted = true
                     Log.w(TAG, "HELLO rejected before DEVICE_INFO, opening a new BLE connection", exception)
                     generation = synchronized(connectionLock) {
                         requireCurrentConnection(generation)
+                        reopenConnection(device)
+                    }
+                }
+            }
+        } catch (exception: CancellationException) {
+            // A GATT closure can cancel the write while the connect coroutine is still active.
+            // Its Disconnected event carries the security error to show to the user.
+            if (!currentCoroutineContext().isActive) {
+                synchronized(connectionLock) {
+                    if (session.currentGeneration == generation) {
                         clearConnectionData()
                         transport.disconnect()
                         transitionTo(ConnectionState.DISCONNECTED)
-                        openConnection()
-                    }
-                    connectAndHandshake(device, generation)
-                }
-            } catch (exception: CancellationException) {
-                // A GATT closure can cancel the write while the connect coroutine is still active.
-                // Its Disconnected event carries the security error to show to the user.
-                if (!currentCoroutineContext().isActive) {
-                    synchronized(connectionLock) {
-                        if (session.currentGeneration == generation) {
-                            clearConnectionData()
-                            transport.disconnect()
-                            transitionTo(ConnectionState.DISCONNECTED)
-                        }
                     }
                 }
-                throw exception
-            } catch (exception: Exception) {
-                synchronized(connectionLock) {
-                    if (session.currentGeneration != generation) return@synchronized
-                    when (exception) {
-                        is SecurityException -> fail(ConnectionState.PERMISSION_REQUIRED, exception)
-                        is BluetoothUnavailableException -> fail(ConnectionState.BLUETOOTH_DISABLED, exception)
-                        else -> fail(connectionErrorCode(exception), exception)
-                    }
+            }
+            throw exception
+        } catch (exception: Exception) {
+            synchronized(connectionLock) {
+                if (session.currentGeneration != generation) return@synchronized
+                when (exception) {
+                    is SecurityException -> fail(ConnectionState.PERMISSION_REQUIRED, exception)
+                    is BluetoothUnavailableException -> fail(ConnectionState.BLUETOOTH_DISABLED, exception)
+                    else -> fail(connectionErrorCode(exception), exception)
                 }
             }
         }
     }
 
-    private fun openConnection(): Long = synchronized(connectionLock) {
+    private fun reopenConnection(device: InstrumentDevice): Long {
+        clearConnectionData()
+        transport.disconnect()
+        transitionTo(ConnectionState.DISCONNECTED)
+        return openConnection(device)
+    }
+
+    private fun openConnection(device: InstrumentDevice): Long {
         stateMachine.startConnecting()
         val generation = session.openConnection()
+        activeDevice = device
         publishState()
-        generation
+        return generation
     }
 
     private suspend fun connectAndHandshake(device: InstrumentDevice, generation: Long) {
@@ -242,6 +269,12 @@ class BluetoothInstrumentRepository internal constructor(
                 this@BluetoothInstrumentRepository.session.sendCommand(session.value) { sequence ->
                     command.toHarpMessage(sequence)
                 }
+                synchronized(connectionLock) {
+                    if (_currentSession.value == session) securityRecoveryAttempted = false
+                }
+            } catch (exception: BleAttSecurityException) {
+                recoverSecurityForCommand(session, exception)
+                throw exception
             } catch (exception: HarpStaleSessionException) {
                 throw StaleSessionException(exception.message ?: "Command from a finished session", exception)
             } catch (exception: HarpWriteRejectedException) {
@@ -260,6 +293,26 @@ class BluetoothInstrumentRepository internal constructor(
         }
     }
 
+    private fun recoverSecurityForCommand(sessionId: SessionId, error: BleAttSecurityException) {
+        synchronized(connectionLock) {
+            if (session.currentGeneration != sessionId.value) return
+            if (securityRecoveryAttempted) {
+                fail(ConnectionErrorCode.ENCRYPTION_FAILED, error)
+                return
+            }
+            val device = checkNotNull(activeDevice)
+            securityRecoveryAttempted = true
+            Log.w(TAG, "HARFA command was rejected. Restoring security in a new BLE session", error)
+            val generation = reopenConnection(device)
+
+            // The rejected command still fails. The repository owns recovery independently of its caller.
+            val operation = ioScope.launch(start = CoroutineStart.LAZY) { connectWithRecovery(device, generation) }
+            activeOperation.set(operation)
+            operation.invokeOnCompletion { activeOperation.compareAndSet(operation, null) }
+            operation.start()
+        }
+    }
+
     private fun failWriteIfCurrent(sessionId: SessionId, exception: Exception) = synchronized(connectionLock) {
         if (session.currentGeneration != sessionId.value) return@synchronized
         if (exception is SecurityException) fail(ConnectionState.PERMISSION_REQUIRED, exception)
@@ -274,8 +327,6 @@ class BluetoothInstrumentRepository internal constructor(
         is HarpWriteRejectedException -> when (exception.action) {
             WriteRejectionAction.REJECT, WriteRejectionAction.NEW_HANDSHAKE -> ConnectionErrorCode.HANDSHAKE_FAILED
             WriteRejectionAction.DISCONNECT -> ConnectionErrorCode.CONNECTION_FAILED
-            // RX can only be used after bonding and a successful protected CCCD write.
-            WriteRejectionAction.SECURITY -> ConnectionErrorCode.BOND_LOST
         }
         is IllegalArgumentException, is IOException -> ConnectionErrorCode.CONNECTION_FAILED
         else -> ConnectionErrorCode.UNKNOWN
@@ -505,11 +556,12 @@ class BluetoothInstrumentRepository internal constructor(
     private fun linkSecurityErrorCode(error: Throwable): ConnectionErrorCode? = when (error) {
         is BlePairingException -> ConnectionErrorCode.PAIRING_FAILED
         is BleBondLostException -> ConnectionErrorCode.BOND_LOST
-        is BleLinkEncryptionException -> ConnectionErrorCode.ENCRYPTION_FAILED
+        is BleLinkEncryptionException, is BleAttSecurityException -> ConnectionErrorCode.ENCRYPTION_FAILED
         else -> null
     }
 
     private fun clearConnectionData() {
+        activeDevice = null
         stateRecoveryRequested = false
         stateRecoveryJob?.cancel()
         stateRecoveryJob = null

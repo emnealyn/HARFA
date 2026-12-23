@@ -178,14 +178,28 @@ class HarpSessionTest {
         val generation = connect()
         assertRejected(generation, 0x03, null, WriteRejectionAction.REJECT)
         assertRejected(generation, 0x0D, StatusCode.MALFORMED.code, WriteRejectionAction.REJECT)
-        for (att in listOf(0x05, 0x0F, 0x80, 0xA0)) {
+        for (att in listOf(0x80, 0xA0)) {
             session.reset()
             val newGeneration = connect()
-            val action = if (AttErrors.isSecurityError(att)) WriteRejectionAction.SECURITY else WriteRejectionAction.DISCONNECT
-            assertRejected(newGeneration, att, null, action)
+            assertRejected(newGeneration, att, null, WriteRejectionAction.DISCONNECT)
             val writesBefore = frames.size
             assertTrue(runCatching { session.sendCommand(newGeneration, ::step) }.exceptionOrNull() is CancellationException)
             assertEquals(writesBefore, frames.size)
+        }
+    }
+
+    @Test
+    fun attSecurityErrorsPreserveTheCodeAndStopWritesOnTheOldConnection() = runTest {
+        for (att in listOf(0x05, 0x0F)) {
+            val generation = connect()
+            onWrite = { _, _ -> throw BleWriteResponseException(att) }
+            val before = frames.size
+
+            val failure = runCatching { session.sendCommand(generation, ::step) }.exceptionOrNull() as BleAttSecurityException
+            assertEquals(att, failure.status)
+            assertTrue(runCatching { session.sendCommand(generation, ::step) }.exceptionOrNull() is CancellationException)
+            assertEquals(before + 1, frames.size)
+            session.reset()
         }
     }
 

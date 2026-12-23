@@ -146,6 +146,10 @@ internal class HarpSession(private val sendFrame: suspend (Long, ByteArray) -> U
 
     private fun classifyRejection(link: Connection, error: BleWriteResponseException): IOException {
         val attCode = error.status
+        if (AttErrors.isSecurityError(attCode)) {
+            link.closing = true
+            return BleAttSecurityException(attCode, "RX", cause = error)
+        }
         val statusCode = when (attCode) {
             AttErrors.INVALID_ATTRIBUTE_VALUE_LENGTH -> StatusCode.MALFORMED.code
             else -> AttErrors.toStatusCode(attCode)
@@ -158,12 +162,11 @@ internal class HarpSession(private val sendFrame: suspend (Long, ByteArray) -> U
             }
             statusCode == StatusCode.NOT_READY.code && !link.deviceInfo.isCompleted -> WriteRejectionAction.NEW_HANDSHAKE
             link.internalError && previousInternalError -> WriteRejectionAction.DISCONNECT
-            AttErrors.isSecurityError(attCode) -> WriteRejectionAction.SECURITY
             statusCode == null && attCode != AttErrors.WRITE_NOT_PERMITTED -> WriteRejectionAction.DISCONNECT
             else -> WriteRejectionAction.REJECT
         }
         return HarpWriteRejectedException(error, statusCode, action).also {
-            if (action == WriteRejectionAction.SECURITY || action == WriteRejectionAction.DISCONNECT) {
+            if (action == WriteRejectionAction.DISCONNECT) {
                 link.closing = true
             }
         }
@@ -223,7 +226,7 @@ internal class HarpProtocolVersionException(
     cause
 )
 
-internal enum class WriteRejectionAction { REJECT, NEW_HANDSHAKE, DISCONNECT, SECURITY }
+internal enum class WriteRejectionAction { REJECT, NEW_HANDSHAKE, DISCONNECT }
 
 internal class HarpWriteRejectedException(
     cause: BleWriteResponseException,

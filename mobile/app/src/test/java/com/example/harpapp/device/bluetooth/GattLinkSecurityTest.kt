@@ -89,20 +89,32 @@ class GattLinkSecurityTest {
     }
 
     @Test
-    fun securityErrorsFromTheCccdDistinguishNewPairingFromAnUnusableStoredBond() {
+    fun securityErrorsFromTheCccdRequireSecureLinkRecoveryWithEitherBond() {
         for (status in listOf(0x05, 0x0F)) {
             val newlyPaired = GattLinkSecurity(previouslyBonded = false, observeEncryption = false)
             newlyPaired.onConnected(BOND_NONE)
             newlyPaired.onBondChanged(BOND_BONDED)
             newlyPaired.onServicesDiscovered()
-            assertThrows(BlePairingException::class.java) { newlyPaired.onCccdResponse(status) }
+            val newBondError = assertThrows(BleAttSecurityException::class.java) { newlyPaired.onCccdResponse(status) }
+            assertEquals(status, newBondError.status)
             assertFalse(newlyPaired.onCccdResponse(BluetoothGatt.GATT_SUCCESS))
 
             val savedBond = GattLinkSecurity(previouslyBonded = true, observeEncryption = false)
             savedBond.onConnected(BOND_BONDED)
             savedBond.onServicesDiscovered()
-            assertThrows(BleBondLostException::class.java) { savedBond.onCccdResponse(status) }
+            val savedBondError = assertThrows(BleAttSecurityException::class.java) { savedBond.onCccdResponse(status) }
+            assertEquals(status, savedBondError.status)
             assertFalse(savedBond.onCccdResponse(BluetoothGatt.GATT_SUCCESS))
+        }
+    }
+
+    @Test
+    fun authenticationFailureAloneDoesNotProveTheBondWasLost() {
+        val security = GattLinkSecurity(previouslyBonded = true, observeEncryption = true)
+        security.onConnected(BOND_BONDED)
+        assertTrue(security.onDisconnected(status = 0x05, newState = 0) is BleLinkEncryptionException)
+        assertThrows(BleLinkEncryptionException::class.java) {
+            security.onEncryptionChanged(status = 0x05, enabled = false, keySize = 0)
         }
     }
 

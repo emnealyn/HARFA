@@ -7,7 +7,7 @@ import java.io.IOException
 
 /** Pairing and subscription state for one GATT connection, serialized by the transport. */
 internal class GattLinkSecurity(
-    private val previouslyBonded: Boolean,
+    previouslyBonded: Boolean,
     private val observeEncryption: Boolean
 ) {
     enum class Action { NONE, START_BOND, WAIT_FOR_BOND, DISCOVER_SERVICES, WRITE_CCCD }
@@ -26,7 +26,8 @@ internal class GattLinkSecurity(
     fun onConnected(bondState: Int): Action {
         if (phase != Phase.CONNECTING) return Action.NONE
         if (bondState == BluetoothDevice.BOND_BONDED) return beginDiscovery()
-        if (previouslyBonded) fail(BleBondLostException("The saved HARFA bond is no longer available"))
+        if (bonded && bondState == BluetoothDevice.BOND_NONE) onKeyMissing()
+        if (bonded) fail(BleLinkEncryptionException("Android is pairing again instead of using the saved HARFA bond"))
 
         phase = Phase.PAIRING
         return if (bondState == BluetoothDevice.BOND_BONDING) Action.WAIT_FOR_BOND else Action.START_BOND
@@ -41,7 +42,9 @@ internal class GattLinkSecurity(
                 phase == Phase.PAIRING -> fail(BlePairingException("Android reported that HARFA pairing failed"))
                 else -> Action.NONE
             }
-            BluetoothDevice.BOND_BONDING -> if (bonded) onKeyMissing() else Action.NONE
+            BluetoothDevice.BOND_BONDING -> if (bonded) {
+                fail(BleLinkEncryptionException("Android is pairing again instead of using the saved HARFA bond"))
+            } else Action.NONE
             else -> Action.NONE
         }
     }
@@ -51,7 +54,7 @@ internal class GattLinkSecurity(
     fun onEncryptionChanged(status: Int, enabled: Boolean, keySize: Int): Action {
         if (phase == Phase.FAILED) return Action.NONE
         if (status != BluetoothGatt.GATT_SUCCESS || (!enabled && encrypted)) {
-            if (bonded && status.isAuthenticationFailure()) onKeyMissing()
+            if (bonded && status == HCI_PIN_OR_KEY_MISSING) onKeyMissing()
             fail(securityFailure("HARFA LE encryption failed: status=$status, enabled=$enabled"))
         }
         if (!enabled) return Action.NONE
@@ -76,8 +79,7 @@ internal class GattLinkSecurity(
     fun onCccdResponse(status: Int): Boolean {
         if (!canWriteCccd) return false
         if (AttErrors.isSecurityError(status)) {
-            if (previouslyBonded) onKeyMissing()
-            fail(BlePairingException("HARFA rejected the protected CCCD write after pairing: ATT=$status"))
+            fail(BleAttSecurityException(status, "CCCD"))
         }
         if (status != BluetoothGatt.GATT_SUCCESS) {
             fail(BleServiceDiscoveryException("Could not write TX CCCD: status=$status"))
@@ -88,7 +90,8 @@ internal class GattLinkSecurity(
 
     fun onDisconnected(status: Int, newState: Int): IOException = failure ?: when {
         phase == Phase.PAIRING -> BlePairingException("GATT disconnected before HARFA pairing completed: status=$status")
-        bonded && status.isAuthenticationFailure() -> BleBondLostException("GATT authentication failed: status=$status")
+        bonded && status == HCI_PIN_OR_KEY_MISSING -> BleBondLostException("GATT link key is missing")
+        bonded && status == HCI_AUTHENTICATION_FAILURE -> BleLinkEncryptionException("GATT authentication failed: status=$status")
         else -> IOException("BLE GATT connection failed: status=$status, state=$newState")
     }
 
@@ -118,14 +121,14 @@ internal class GattLinkSecurity(
         throw error
     }
 
-    // Connection state and encryption broadcasts report HCI status, not ATT status.
-    private fun Int.isAuthenticationFailure(): Boolean = this == 0x05 || this == 0x06
-
     private enum class Phase {
         CONNECTING, PAIRING, DISCOVERING, WAITING_FOR_ENCRYPTION, WRITING_CCCD, READY, FAILED
     }
 
     private companion object {
         const val ENCRYPTION_KEY_SIZE = 16
+        // Connection state and encryption broadcasts report HCI status.
+        const val HCI_AUTHENTICATION_FAILURE = 0x05
+        const val HCI_PIN_OR_KEY_MISSING = 0x06
     }
 }

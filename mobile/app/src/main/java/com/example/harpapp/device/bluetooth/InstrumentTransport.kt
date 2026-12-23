@@ -37,6 +37,9 @@ internal class BleBondLostException(message: String) : IOException(message)
 
 internal class BleLinkEncryptionException(message: String) : IOException(message)
 
+internal class BleAttSecurityException(val status: Int, attribute: String, cause: Throwable? = null) :
+    IOException("HARFA $attribute requires a secure link: ATT 0x${status.toString(16)}", cause)
+
 internal class BleWriteStartException(val status: Int) :
     IOException("Could not start RX write: status=$status")
 
