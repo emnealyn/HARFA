@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -330,8 +333,9 @@ private fun MonthlyCalendarGrid(
     val firstDay = month.atDay(1)
     val leadingDays = firstDay.dayOfWeek.value - DayOfWeek.MONDAY.value
     val totalCells = ((leadingDays + month.lengthOfMonth() + 6) / 7) * 7
+    val weekCount = totalCells / 7
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .pointerInput(month) {
@@ -349,33 +353,46 @@ private fun MonthlyCalendarGrid(
                 )
             }
     ) {
-        WeekdayHeader(locale = locale)
+        // Keep calendar rows from being forced into square cells when the dialog
+        // has limited height (for example, in landscape orientation).
+        val rowHeight = minOf(
+            maxWidth / 7,
+            ((maxHeight - 28.dp).coerceAtLeast(0.dp) / weekCount)
+        )
+        val daySize = minOf(44.dp, rowHeight)
 
-        (0 until totalCells step 7).forEach { rowStart ->
-            Row(modifier = Modifier.fillMaxWidth()) {
-                (0 until 7).forEach { column ->
-                    val dayNumber = rowStart + column - leadingDays + 1
-                    if (dayNumber in 1..month.lengthOfMonth()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CalendarDay(
-                                date = month.atDay(dayNumber),
-                                today = today,
-                                isActive = month.atDay(dayNumber) in activityDates,
-                                modifier = Modifier.size(44.dp)
+        Column {
+            WeekdayHeader(locale = locale)
+
+            (0 until totalCells step 7).forEach { rowStart ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                ) {
+                    (0 until 7).forEach { column ->
+                        val dayNumber = rowStart + column - leadingDays + 1
+                        if (dayNumber in 1..month.lengthOfMonth()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CalendarDay(
+                                    date = month.atDay(dayNumber),
+                                    today = today,
+                                    isActive = month.atDay(dayNumber) in activityDates,
+                                    modifier = Modifier.size(daySize)
+                                )
+                            }
+                        } else {
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                         }
-                    } else {
-                        Spacer(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .padding(2.dp)
-                        )
                     }
                 }
             }
