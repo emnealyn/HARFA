@@ -12,7 +12,7 @@ import android.os.Build
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import com.example.harpapp.domain.model.InstrumentDevice
-import com.example.harpapp.protocol.HarpProtocol
+import com.example.harpapp.protocol.v3.HarpProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume

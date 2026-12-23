@@ -19,11 +19,10 @@ import com.example.harpapp.domain.model.StaleSessionException
 import com.example.harpapp.domain.model.StringId
 import com.example.harpapp.domain.repository.InstrumentRepository
 import com.example.harpapp.domain.model.isOperationInProgress
-import com.example.harpapp.protocol.Capabilities
-import com.example.harpapp.protocol.HarpMessage
-import com.example.harpapp.protocol.LessonResultCode
-import com.example.harpapp.protocol.SessionIds
-import com.example.harpapp.protocol.StateRequestFlags
+import com.example.harpapp.protocol.v3.Capabilities
+import com.example.harpapp.protocol.v3.HarpMessage
+import com.example.harpapp.protocol.v3.LessonResultCode
+import com.example.harpapp.protocol.v3.StateRequestFlags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -250,7 +249,6 @@ class FakeInstrumentRepository(
         val status = requireNotNull(
             HarpMessage.BatteryState(
                 seq = 0,
-                sid = SessionIds.MIN,
                 percent = percent,
                 millivolts = millivolts,
                 flags = flags

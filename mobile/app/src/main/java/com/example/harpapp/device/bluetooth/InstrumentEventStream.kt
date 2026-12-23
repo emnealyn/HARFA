@@ -3,7 +3,7 @@ package com.example.harpapp.device.bluetooth
 import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
 import com.example.harpapp.domain.model.NoteEvent
-import com.example.harpapp.protocol.HarpMessage
+import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.domain.model.BatteryStatus
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow

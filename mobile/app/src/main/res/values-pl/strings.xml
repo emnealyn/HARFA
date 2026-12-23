@@ -35,6 +35,8 @@
     <string name="connection_scanning_message">Wyszukiwanie instrumentów w pobliżu.</string>
     <string name="connection_connecting">Łączenie</string>
     <string name="connection_connecting_message">Nawiązywanie połączenia z instrumentem.</string>
+    <string name="connection_pairing">Parowanie z harfą</string>
+    <string name="connection_pairing_message">Potwierdź parowanie, jeśli pojawi się okno Bluetooth.</string>
     <string name="connection_discovering_services">Odkrywanie usług</string>
     <string name="connection_discovering_services_message">Przygotowywanie połączenia Bluetooth.</string>
     <string name="connection_handshaking">Handshake</string>
@@ -43,8 +45,16 @@
     <string name="connection_disconnecting_message">Zamykanie połączenia Bluetooth.</string>
     <string name="connection_error_message">Operacja Bluetooth nie powiodła się. Spróbuj ponownie.</string>
     <string name="bluetooth_connection_failed">Nie udało się połączyć z instrumentem.</string>
+    <string name="bluetooth_pairing_failed">Nie udało się sparować z harfą</string>
+    <string name="bluetooth_pairing_try_again">Połącz się ponownie i potwierdź parowanie w oknie Bluetooth.</string>
+    <string name="bluetooth_bond_lost">Utracono zapisane parowanie Bluetooth</string>
+    <string name="bluetooth_bond_pair_again">Usuń harfę z ustawień Bluetooth telefonu i sparuj ją ponownie w aplikacji.</string>
+    <string name="bluetooth_encryption_failed">Nie udało się potwierdzić szyfrowania połączenia</string>
+    <string name="bluetooth_encryption_try_again">Połącz się ponownie z harfą, aby spróbować jeszcze raz.</string>
     <string name="bluetooth_service_discovery_failed">Nie udało się odkryć usług instrumentu.</string>
     <string name="bluetooth_handshake_failed">Handshake z instrumentem nie powiódł się.</string>
+    <string name="bluetooth_protocol_version_mismatch">Niezgodna wersja protokołu harfy</string>
+    <string name="bluetooth_protocol_update_firmware">Zaktualizuj oprogramowanie harfy i połącz się ponownie.</string>
     <string name="bluetooth_connection_timeout">Przekroczono limit czasu połączenia.</string>
     <string name="bluetooth_scan_failed">Nie udało się wyszukać żadnych instrumentów.</string>
     <string name="no_discovered_devices_found">Nie znaleziono instrumentów</string>

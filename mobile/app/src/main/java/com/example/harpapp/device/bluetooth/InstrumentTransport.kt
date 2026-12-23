@@ -5,13 +5,16 @@ import kotlinx.coroutines.flow.Flow
 import java.io.IOException
 
 internal sealed interface TransportEvent {
-    data class Data(val bytes: ByteArray) : TransportEvent
+    val generation: Long
 
-    data object Disconnected : TransportEvent
+    data class Data(override val generation: Long, val bytes: ByteArray) : TransportEvent
+
+    data class Disconnected(override val generation: Long, val cause: Throwable) : TransportEvent
 }
 
 internal enum class TransportConnectionStage {
     CONNECTING,
+    PAIRING,
     DISCOVERING_SERVICES,
     READY_FOR_HANDSHAKE
 }
@@ -28,15 +31,34 @@ internal class BleServiceDiscoveryException(
     message: String
 ) : IOException(message)
 
+internal class BlePairingException(message: String) : IOException(message)
+
+internal class BleBondLostException(message: String) : IOException(message)
+
+internal class BleLinkEncryptionException(message: String) : IOException(message)
+
+internal class BleAttSecurityException(val status: Int, attribute: String, cause: Throwable? = null) :
+    IOException("HARFA $attribute requires a secure link: ATT 0x${status.toString(16)}", cause)
+
+internal class BleWriteStartException(val status: Int) :
+    IOException("Could not start RX write: status=$status")
+
+internal class BleWriteResponseException(val status: Int) :
+    IOException("RX write failed: status=$status")
+
+internal class BleWriteTimeoutException : IOException("No ATT write response received within 1 s")
+
 internal interface InstrumentTransport {
     val events: Flow<TransportEvent>
 
     suspend fun connect(
         device: InstrumentDevice,
+        generation: Long,
         onStage: (TransportConnectionStage) -> Unit
     )
 
-    suspend fun send(bytes: ByteArray)
+    /** Waits for the write response. Rejected writes throw [BleWriteResponseException]. */
+    suspend fun send(generation: Long, bytes: ByteArray)
 
     fun disconnect()
 }
