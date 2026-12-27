@@ -2,7 +2,10 @@ package com.example.harpapp.device.bluetooth
 
 import android.util.Log
 import com.example.harpapp.domain.model.ConnectionState
+import com.example.harpapp.domain.model.InstrumentCommand
+import com.example.harpapp.domain.usecase.LessonCommandFailure
 import com.example.harpapp.protocol.v3.MessageType
+import com.example.harpapp.protocol.v3.NotificationIssue
 import com.example.harpapp.protocol.v3.StatusCode
 
 internal class BleDiagnostics(
@@ -24,6 +27,7 @@ internal class BleDiagnostics(
         LESSON_COMMAND_FAILED(Log.WARN),
         INVALID_FRAME(Log.WARN),
         INVALID_MESSAGE(Log.WARN),
+        INSTRUMENT_ERROR(Log.WARN),
         SEQUENCE_GAP(Log.WARN),
         STATE_REQUEST_FAILED(Log.WARN)
     }
@@ -38,9 +42,10 @@ internal class BleDiagnostics(
         attempt: Int? = null,
         cause: Throwable? = null,
         messageType: MessageType? = null,
-        protocolStatus: StatusCode? = null
+        protocolStatus: StatusCode? = null,
+        notificationIssue: NotificationIssue? = null
     ) {
-        val reason = when (failure) {
+        val reason = notificationIssue?.name?.lowercase() ?: when (failure) {
             is ConnectionState.ERROR -> failure.error.code.name.lowercase()
             ConnectionState.PERMISSION_REQUIRED -> "permission_required"
             ConnectionState.BLUETOOTH_DISABLED -> "bluetooth_disabled"
@@ -67,5 +72,18 @@ internal class BleDiagnostics(
             messageType?.let { append(" message_type=${it.name.lowercase()}") }
             harpStatus?.let { append(" protocol_status=${it.name.lowercase()}") }
         })
+    }
+
+    fun recordLessonCommandFailure(failure: LessonCommandFailure) {
+        val type = when (failure.command) {
+            is InstrumentCommand.StartLesson -> MessageType.LESSON_START
+            is InstrumentCommand.LessonStep -> MessageType.LESSON_STEP
+            is InstrumentCommand.LessonResult -> MessageType.LESSON_RESULT
+            is InstrumentCommand.PauseLesson -> MessageType.LESSON_PAUSE
+            InstrumentCommand.EndLesson -> MessageType.LESSON_END
+            is InstrumentCommand.SetLeds -> MessageType.LED_SET
+            is InstrumentCommand.RequestState -> MessageType.STATE_REQUEST
+        }
+        record(Event.LESSON_COMMAND_FAILED, Stage.COMMAND, cause = failure.cause, messageType = type)
     }
 }

@@ -21,7 +21,9 @@ import com.example.harpapp.domain.model.isOperationInProgress
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.HarpProtocol
 import com.example.harpapp.protocol.v3.LessonPauseCode
+import com.example.harpapp.protocol.v3.NotificationIssue
 import com.example.harpapp.protocol.v3.StateRequestFlags
+import com.example.harpapp.protocol.v3.StatusCode
 import com.example.harpapp.protocol.v3.Capabilities
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.CancellationException
@@ -360,7 +362,13 @@ class BluetoothInstrumentRepository internal constructor(
         val domainEvent = synchronized(connectionLock) {
             when (val event = session.handleIncoming(data.generation, data.bytes)) {
                 is HarpSessionEvent.InvalidFrame -> {
-                    diagnostics.record(Event.INVALID_FRAME, Stage.NOTIFICATION, protocolStatus = event.status)
+                    diagnostics.record(
+                        if (event.notificationIssue == null) Event.INVALID_FRAME else Event.INVALID_MESSAGE,
+                        Stage.NOTIFICATION,
+                        messageType = event.messageType,
+                        protocolStatus = event.status,
+                        notificationIssue = event.notificationIssue
+                    )
                     null
                 }
                 is HarpSessionEvent.UnsupportedVersion -> {
@@ -378,10 +386,23 @@ class BluetoothInstrumentRepository internal constructor(
                         is HarpMessage.StringEvent, is HarpMessage.ConfigState, is HarpMessage.BatteryState ->
                             eventStream.accept(message).also {
                                 if (it == null) {
-                                    diagnostics.record(Event.INVALID_MESSAGE, Stage.NOTIFICATION, messageType = message.type)
+                                    diagnostics.record(
+                                        Event.INVALID_MESSAGE,
+                                        Stage.NOTIFICATION,
+                                        messageType = message.type,
+                                        notificationIssue = NotificationIssue.BASE_OCTAVE.takeIf { message is HarpMessage.ConfigState }
+                                    )
                                 }
                             }
-                        is HarpMessage.Error -> InstrumentEvent.ErrorReported(message.code, message.refSeq, message.refType)
+                        is HarpMessage.Error -> {
+                            diagnostics.record(
+                                Event.INSTRUMENT_ERROR,
+                                Stage.NOTIFICATION,
+                                messageType = message.type,
+                                protocolStatus = StatusCode.fromCode(message.code)
+                            )
+                            InstrumentEvent.ErrorReported(message.code, message.refSeq, message.refType)
+                        }
                         else -> null
                     }
                 }

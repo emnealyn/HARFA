@@ -5,6 +5,8 @@ import com.example.harpapp.protocol.v3.DecodeResult
 import com.example.harpapp.protocol.v3.HarpCodec
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.HarpProtocol
+import com.example.harpapp.protocol.v3.MessageType
+import com.example.harpapp.protocol.v3.NotificationIssue
 import com.example.harpapp.protocol.v3.StatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -19,7 +21,11 @@ import java.io.IOException
 
 internal sealed interface HarpSessionEvent {
     data class Message(val message: HarpMessage, val sequenceGap: SequenceGap? = null) : HarpSessionEvent
-    data class InvalidFrame(val status: StatusCode) : HarpSessionEvent
+    data class InvalidFrame(
+        val status: StatusCode,
+        val messageType: MessageType? = null,
+        val notificationIssue: NotificationIssue? = null
+    ) : HarpSessionEvent
     data class UnsupportedVersion(val error: HarpProtocolVersionException) : HarpSessionEvent
     data object Ignored : HarpSessionEvent
 }
@@ -116,7 +122,7 @@ internal class HarpSession(private val sendFrame: suspend (Long, ByteArray) -> U
         }
         if (link.protocolError != null || link.closing) return HarpSessionEvent.Ignored
         when (val result = HarpCodec.decode(frame)) {
-            is DecodeResult.Failure -> HarpSessionEvent.InvalidFrame(result.error)
+            is DecodeResult.Failure -> HarpSessionEvent.InvalidFrame(result.error, result.messageType, result.notificationIssue)
             is DecodeResult.Success -> handleMessage(link, result.message)
         }
     }

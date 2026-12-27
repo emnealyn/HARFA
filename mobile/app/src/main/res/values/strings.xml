@@ -76,6 +76,9 @@
     <string name="resume_learning_short">Resume</string>
     <string name="restart_learning_short">Start over</string>
     <string name="view_progress">View progress</string>
+    <string name="lesson_paused_command_failed">The harp did not confirm the command. The lesson is paused. Tap Resume to try again from the current step.</string>
+    <string name="lesson_paused_command_failed_disconnected">Reconnect the harp, then tap Resume to continue from the current step.</string>
+    <string name="lesson_feedback_command_failed">The harp did not confirm the final lesson command.</string>
     <string name="lesson_paused_overlay">Lesson paused. Tap to resume.</string>
     <string name="lesson_paused_overlay_no_connection">No connection to the harp. Tap for details.</string>
     <string name="lesson_paused_connection_details">Show connection details</string>

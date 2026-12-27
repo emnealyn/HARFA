@@ -32,7 +32,7 @@ class HarpCodecContractTest(
             assertEquals(DecodeResult.Success(TestVectors.expectedMessage(vector)), result)
         } else {
             val expectedError = StatusCode.valueOf(vector.get("error").asString)
-            assertEquals(DecodeResult.Failure(expectedError), result)
+            assertEquals(expectedError, (result as? DecodeResult.Failure)?.error)
         }
     }
 

@@ -31,6 +31,7 @@ import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.InstrumentLessonController
 import com.example.harpapp.domain.usecase.LessonAttemptClock
+import com.example.harpapp.domain.usecase.LessonCommandFailure
 import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
 import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
@@ -39,6 +40,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -64,6 +66,7 @@ class SongViewModelTest {
     private lateinit var attemptRepository: InMemoryLearningStatisticsRepository
     private lateinit var attemptClock: FakeLessonAttemptClock
     private lateinit var viewModel: SongViewModel
+    private val lessonFailures = mutableListOf<LessonCommandFailure>()
 
     @Before
     fun setUp() {
@@ -97,7 +100,8 @@ class SongViewModelTest {
             analyzeTuningUseCase = AnalyzeTuningUseCase(),
             saveLessonAttemptUseCase = SaveLessonAttemptUseCase(attemptRepository),
             lessonAttemptClock = attemptClock,
-            logError = { _, _ -> }
+            logError = { _, _ -> },
+            logLessonCommandFailure = { lessonFailures += it }
         )
     }
 
@@ -839,6 +843,65 @@ class SongViewModelTest {
             ),
             harp.sentCommands
         )
+    }
+
+    @Test
+    fun failedLessonStartPausesAndResumeStartsFromTheSameStep() = runTest(dispatcher) {
+        harp.failNextCommand(IllegalStateException("Rejected start"))
+        startLessonOnConnectedHarp()
+
+        assertEquals(LessonStatus.PAUSED, status)
+        assertTrue(viewModel.isPausedByCommand.value)
+        assertFalse(viewModel.isPausedByConnection.value)
+        assertEquals(InstrumentCommand.StartLesson(2), lessonFailures.single().command)
+        harp.pluck(2)
+        assertEquals(0, viewModel.currentNoteIndex.value)
+
+        viewModel.toggleLessonPause()
+
+        assertFalse(viewModel.isPausedByCommand.value)
+        assertEquals(LessonStatus.IN_PROGRESS, status)
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(2), InstrumentCommand.LessonStep(0, 1 shl 2)),
+            harp.sentCommands
+        )
+    }
+
+    @Test
+    fun failedLessonFeedbackPreservesLastStepAndWaitsForManualResumeAfterReconnect() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        harp.failNextCommand(IllegalStateException("Rejected result"))
+        harp.pluck(2)
+
+        assertEquals(1, viewModel.currentNoteIndex.value)
+        assertEquals(LessonStatus.PAUSED, status)
+        assertTrue(viewModel.isPausedByCommand.value)
+
+        harp.simulateConnectionLoss()
+        viewModel.toggleLessonPause()
+        assertFalse(viewModel.canToggleLessonPause.value)
+        harp.clearRecordedCommands()
+        harp.reconnect()
+        assertTrue(harp.sentCommands.isEmpty())
+        assertEquals(LessonStatus.PAUSED, status)
+
+        viewModel.toggleLessonPause()
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(2), InstrumentCommand.LessonStep(1, 1 shl 4)),
+            harp.sentCommands
+        )
+    }
+
+    @Test
+    fun failedCompletionFeedbackShowsMessageAndKeepsLessonCompleted() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        harp.pluck(2)
+        harp.failNextCommand(IllegalStateException("Rejected completion"))
+        harp.pluck(4)
+
+        assertEquals(Unit, viewModel.lessonFeedbackErrors.first())
+        assertEquals(LessonStatus.COMPLETED, status)
+        assertFalse(viewModel.isPausedByCommand.value)
     }
 
     @Test

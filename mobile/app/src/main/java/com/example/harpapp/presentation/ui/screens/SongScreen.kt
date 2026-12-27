@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -99,6 +100,7 @@ fun SongScreen(
     val isLessonPaused by viewModel.isLessonPaused
     val canToggleLessonPause by viewModel.canToggleLessonPause
     val isPausedByConnection by viewModel.isPausedByConnection
+    val isPausedByCommand by viewModel.isPausedByCommand
     val tuningWarning by viewModel.tuningWarning
     val tuningStartWarning by viewModel.tuningStartWarning
     val stepHint by viewModel.currentStepHint
@@ -139,6 +141,7 @@ fun SongScreen(
                 onLessonPauseClick = { viewModel.toggleLessonPause() },
                 onEndLearningConfirm = { viewModel.endLearning() },
                 isPausedByConnection = isPausedByConnection,
+                isPausedByCommand = isPausedByCommand,
                 songTuning = songTuning,
                 tuningWarning = tuningWarning,
                 stepHint = stepHint,
@@ -159,7 +162,18 @@ fun SongScreen(
 }
 
 @Composable
-private fun ConnectionLostBanner(modifier: Modifier = Modifier) {
+private fun LessonStatusBanner(
+    isPausedByConnection: Boolean,
+    isPausedByCommand: Boolean,
+    canRetryCommand: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val message = when {
+        isPausedByConnection -> R.string.lesson_paused_no_connection
+        isPausedByCommand && !canRetryCommand -> R.string.lesson_paused_command_failed_disconnected
+        isPausedByCommand -> R.string.lesson_paused_command_failed
+        else -> return
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -171,14 +185,14 @@ private fun ConnectionLostBanner(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.BluetoothDisabled,
+                imageVector = if (isPausedByConnection) Icons.Default.BluetoothDisabled else Icons.Default.Warning,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = stringResource(R.string.lesson_paused_no_connection),
+                text = stringResource(message),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -225,6 +239,8 @@ private fun TuningBanners(
 @Composable
 private fun SongWarnings(
     isPausedByConnection: Boolean,
+    isPausedByCommand: Boolean,
+    canRetryCommand: Boolean,
     tuningWarning: TuningAnalysis?,
     stepHint: StepTuningHint?,
     keyName: String?,
@@ -235,9 +251,7 @@ private fun SongWarnings(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isPausedByConnection) {
-            ConnectionLostBanner()
-        }
+        LessonStatusBanner(isPausedByConnection, isPausedByCommand, canRetryCommand)
         TuningBanners(
             tuningWarning = tuningWarning,
             stepHint = stepHint,
@@ -493,6 +507,7 @@ fun SongContent(
     onNavigateToProgress: () -> Unit = {},
     onEndLearningConfirm: () -> Unit = {},
     isPausedByConnection: Boolean = false,
+    isPausedByCommand: Boolean = false,
     songTuning: Tuning? = null,
     tuningWarning: TuningAnalysis? = null,
     stepHint: StepTuningHint? = null,
@@ -508,11 +523,13 @@ fun SongContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val lowWindow = isLowWindow()
     val showPauseOverlay = isLearningMode && !learningComplete && isLessonPaused
+    val waitingForConnectionToRetry = isPausedByCommand && !canToggleLessonPause
     var showConnectionLostDialog by rememberSaveable { mutableStateOf(false) }
     val onPauseOverlayClick: () -> Unit = when {
         isPausedByConnection -> {
             { showConnectionLostDialog = true }
         }
+        waitingForConnectionToRetry -> onNavigateToBluetooth
         showResumeChoices -> onResumeLearningClick
         else -> onLessonPauseClick
     }
@@ -540,10 +557,12 @@ fun SongContent(
 
     if (isLandscape) {
         val infoScrollState = rememberScrollState()
-        val hasWarnings = isPausedByConnection || tuningWarning != null || stepHint != null
+        val hasWarnings = isPausedByConnection || isPausedByCommand || tuningWarning != null || stepHint != null
         val warnings: @Composable (Modifier) -> Unit = { warningsModifier ->
             SongWarnings(
                 isPausedByConnection = isPausedByConnection,
+                isPausedByCommand = isPausedByCommand,
+                canRetryCommand = canToggleLessonPause,
                 tuningWarning = tuningWarning,
                 stepHint = stepHint,
                 keyName = songTuning?.name,
@@ -646,7 +665,7 @@ fun SongContent(
                         learningComplete = learningComplete,
                         isPaused = showPauseOverlay,
                         onPausedClick = onPauseOverlayClick,
-                        pausedByConnection = isPausedByConnection,
+                        pausedByConnection = isPausedByConnection || waitingForConnectionToRetry,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         fillHeight = true,
                         containerAlpha = 0.2f,
@@ -711,9 +730,12 @@ fun SongContent(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (isPausedByConnection) {
-                    ConnectionLostBanner(modifier = Modifier.padding(bottom = 16.dp))
-                }
+                LessonStatusBanner(
+                    isPausedByConnection,
+                    isPausedByCommand,
+                    canToggleLessonPause,
+                    Modifier.padding(bottom = 16.dp)
+                )
 
                 TuningBanners(
                     tuningWarning = tuningWarning,
@@ -743,7 +765,7 @@ fun SongContent(
                         learningComplete = learningComplete,
                         isPaused = showPauseOverlay,
                         onPausedClick = onPauseOverlayClick,
-                        pausedByConnection = isPausedByConnection,
+                        pausedByConnection = isPausedByConnection || waitingForConnectionToRetry,
                         modifier = Modifier.fillMaxWidth(),
                         scrollTrigger = stepHint ?: tuningWarning,
                         header = lessonControls

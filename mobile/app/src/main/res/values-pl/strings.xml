@@ -77,6 +77,9 @@
     <string name="resume_learning_short">Wznów</string>
     <string name="restart_learning_short">Od początku</string>
     <string name="view_progress">Zobacz postępy</string>
+    <string name="lesson_paused_command_failed">Harfa nie potwierdziła polecenia. Lekcja jest wstrzymana. Wybierz Wznów, aby spróbować ponownie od bieżącego kroku.</string>
+    <string name="lesson_paused_command_failed_disconnected">Połącz ponownie harfę, a potem wybierz Wznów, aby kontynuować od bieżącego kroku.</string>
+    <string name="lesson_feedback_command_failed">Harfa nie potwierdziła ostatniego polecenia lekcji.</string>
     <string name="lesson_paused_overlay">Lekcja wstrzymana. Dotknij, aby wznowić.</string>
     <string name="lesson_paused_overlay_no_connection">Brak połączenia z harfą. Dotknij, aby zobaczyć szczegóły.</string>
     <string name="lesson_paused_connection_details">Pokaż szczegóły połączenia</string>

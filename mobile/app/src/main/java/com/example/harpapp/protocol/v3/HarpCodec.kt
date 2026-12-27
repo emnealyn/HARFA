@@ -8,7 +8,11 @@ import com.example.harpapp.protocol.v3.HarpProtocol.VERSION_MAJOR
 
 sealed interface DecodeResult {
     data class Success(val message: HarpMessage) : DecodeResult
-    data class Failure(val error: StatusCode) : DecodeResult
+    data class Failure(
+        val error: StatusCode,
+        val messageType: MessageType? = null,
+        val notificationIssue: NotificationIssue? = null
+    ) : DecodeResult
 }
 
 object HarpCodec {
@@ -16,7 +20,9 @@ object HarpCodec {
     private const val STRING_MASK_LIMIT = 1 shl STRING_COUNT
 
     fun encode(message: HarpMessage): ByteArray {
-        require(hasValidArguments(message)) { "Invalid argument in $message" }
+        require(message.notificationIssue() == null && hasValidArguments(message)) {
+            "Invalid argument for ${message.type}"
+        }
 
         val payload = PayloadWriter()
         when (message) {
@@ -107,7 +113,10 @@ object HarpCodec {
             MessageType.LESSON_PAUSE -> HarpMessage.LessonPause(seq, reader.u8())
         }
 
-        return if (hasValidArguments(message)) {
+        val issue = message.notificationIssue()
+        return if (issue != null) {
+            DecodeResult.Failure(StatusCode.INVALID_ARGUMENT, message.type, issue)
+        } else if (hasValidArguments(message)) {
             DecodeResult.Success(message)
         } else {
             DecodeResult.Failure(StatusCode.INVALID_ARGUMENT)
@@ -118,12 +127,6 @@ object HarpCodec {
         if (frame.isEmpty()) null else frame[0].toInt() and 0xFF
 
     private fun hasValidArguments(message: HarpMessage): Boolean = when (message) {
-        is HarpMessage.StringEvent -> message.stringId < STRING_COUNT
-        is HarpMessage.ConfigState ->
-            message.octaveShift in -1..1 &&
-                message.lever.size == LEVER_COUNT &&
-                message.lever.all { it in -1..1 }
-        is HarpMessage.BatteryState -> message.percent <= 100 || message.percent == BatteryPercent.UNKNOWN
         is HarpMessage.LedSet ->
             message.mask in 0 until STRING_MASK_LIMIT &&
                 (message.mode == LedMode.STEADY || message.mode == LedMode.BLINK)

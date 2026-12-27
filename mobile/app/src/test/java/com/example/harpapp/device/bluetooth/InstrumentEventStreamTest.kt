@@ -78,6 +78,22 @@ class InstrumentEventStreamTest {
     }
 
     @Test
+    fun configStatePozaZakresemMidiZachowujeStanIAkceptujeKolejnaPoprawnaKonfiguracje() {
+        val valid = message("config_state_a_sharp") as HarpMessage.ConfigState
+        assertNull(stream.accept(valid.copy(baseOctave = 255)))
+        assertFalse(stream.configurationKnown.value)
+
+        stream.accept(valid)
+        val before = stream.instrumentState.value
+        assertNull(stream.accept(valid.copy(baseOctave = 255)))
+        assertEquals(before, stream.instrumentState.value)
+
+        stream.accept(valid.copy(baseOctave = 2))
+        assertEquals(2, stream.instrumentState.value.baseOctave)
+        assertEquals(Accidental.SHARP, stream.instrumentState.value.lever(NoteName.A))
+    }
+
+    @Test
     fun resetUstawiaKonfiguracjeJakoNieznana() {
         stream.accept(message("config_state_a_sharp"))
         stream.reset()

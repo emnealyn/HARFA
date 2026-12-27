@@ -139,6 +139,13 @@ fun AppNavGraph(
         }
     }
 
+    val lessonFeedbackErrorMessage = stringResource(R.string.lesson_feedback_command_failed)
+    LaunchedEffect(lessonFeedbackErrorMessage, songViewModel) {
+        songViewModel.lessonFeedbackErrors.collect {
+            snackbarHostState.showSnackbar(lessonFeedbackErrorMessage)
+        }
+    }
+
     fun navigateToTopLevel(route: String) {
         val isTopLevelDestination = route == Routes.HOME ||
             route == Routes.SONG ||

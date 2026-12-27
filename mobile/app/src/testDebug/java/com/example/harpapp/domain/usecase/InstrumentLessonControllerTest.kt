@@ -13,9 +13,12 @@ import com.example.harpapp.domain.model.LessonStep
 import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.domain.model.NoteName
 import com.example.harpapp.domain.model.Pitch
+import com.example.harpapp.domain.model.SessionId
 import com.example.harpapp.domain.model.StringId
+import com.example.harpapp.domain.repository.InstrumentRepository
 import com.example.harpapp.protocol.v3.Capabilities
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +35,7 @@ class InstrumentLessonControllerTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val repository = FakeInstrumentRepository()
-    private val errors = mutableListOf<Throwable>()
+    private val errors = mutableListOf<LessonCommandFailure>()
     private val controller = InstrumentLessonController.Factory(repository).create(scope) { errors += it }
 
     @After
@@ -262,7 +265,63 @@ class InstrumentLessonControllerTest {
         controller.end()
 
         assertEquals(1, errors.size)
+        assertEquals(InstrumentCommand.StartLesson(1), errors.single().command)
         assertEquals(listOf(InstrumentCommand.EndLesson), repository.sentCommands)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun resumeQueuedBeforeRejectionDoesNotRetryTheFailedLesson() = runTest {
+        val queuedController = InstrumentLessonController.Factory(repository).create(backgroundScope) { errors += it }
+        repository.reconnect()
+        repository.failNextCommand(IllegalStateException("Rejected start"))
+        val progress = LessonProgress.start(lessonOnStrings(1))
+        queuedController.start(progress)
+        queuedController.resume(progress)
+        runCurrent()
+
+        assertEquals(1, errors.size)
+        assertTrue(repository.sentCommands.isEmpty())
+
+        queuedController.resume(progress)
+        runCurrent()
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(1), InstrumentCommand.LessonStep(0, 1 shl 1)),
+            repository.sentCommands
+        )
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun lateFailureFromOldSessionDoesNotBlockResumeInNewSession() = runTest {
+        repository.reconnect()
+        val oldSession = repository.currentSession.value
+        val releaseWrite = CompletableDeferred<Unit>()
+        val delayedRepository = object : InstrumentRepository by repository {
+            override suspend fun send(command: InstrumentCommand, session: SessionId) {
+                if (session == oldSession) {
+                    releaseWrite.await()
+                    throw IllegalStateException("Old connection closed")
+                }
+                repository.send(command, session)
+            }
+        }
+        val queuedController = InstrumentLessonController.Factory(delayedRepository).create(backgroundScope) { errors += it }
+        val progress = LessonProgress.start(lessonOnStrings(1))
+        queuedController.start(progress)
+        runCurrent()
+
+        repository.simulateConnectionLoss()
+        repository.reconnect()
+        queuedController.resume(progress)
+        releaseWrite.complete(Unit)
+        runCurrent()
+
+        assertTrue(errors.isEmpty())
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(1), InstrumentCommand.LessonStep(0, 1 shl 1)),
+            repository.sentCommands
+        )
     }
 
     @Test

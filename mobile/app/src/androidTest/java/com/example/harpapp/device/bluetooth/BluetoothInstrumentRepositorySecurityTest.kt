@@ -16,6 +16,8 @@ import com.example.harpapp.protocol.v3.HarpCodec
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.StateRequestFlags
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -250,6 +252,36 @@ class BluetoothInstrumentRepositorySecurityTest {
 
         val request = withTimeout(5_000) { transport.writeEvents.first { it.second is HarpMessage.StateRequest } }
         assertEquals(generation to HarpMessage.StateRequest(1, StateRequestFlags.CONFIG or StateRequestFlags.BATTERY), request)
+    }
+
+    @Test
+    fun invalidNotificationsKeepLastStateAndLogTheirReason() = runBlocking {
+        repository.connect(device)
+        val generation = checkNotNull(repository.currentSession.value).value
+        val config = HarpMessage.ConfigState(1, 0, List(7) { 0 }, 2)
+        val battery = HarpMessage.BatteryState(2, 80, 3900, 0)
+        transport.notify(generation, config)
+        transport.notify(generation, battery)
+        withTimeout(5_000) { repository.batteryStatus.first { it?.percent == 80 } }
+
+        val nextNote = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) { repository.noteEvents.first() }
+        }
+        transport.notify(generation, config.copy(seq = 3, baseOctave = 255))
+        val invalidBattery = HarpCodec.encode(battery.copy(seq = 4)).apply { this[4] = 101 }
+        val note = HarpMessage.StringEvent(5, 0, 23, 54321)
+        val invalidNote = HarpCodec.encode(note).apply { this[5] = 0xFF.toByte() }
+        transport.events.emit(TransportEvent.Data(generation, invalidBattery))
+        transport.events.emit(TransportEvent.Data(generation, invalidNote))
+        transport.notify(generation, note.copy(seq = 6))
+
+        assertEquals(23, nextNote.await().midi)
+        assertEquals(2, repository.instrumentState.first().baseOctave)
+        assertEquals(80, repository.batteryStatus.first()?.percent)
+        assertTrue("event=ble_invalid_message stage=notification reason=base_octave message_type=config_state" in logs)
+        assertTrue("event=ble_invalid_message stage=notification reason=battery_percent message_type=battery_state protocol_status=invalid_argument" in logs)
+        assertTrue("event=ble_invalid_message stage=notification reason=midi_range message_type=string_event protocol_status=invalid_argument" in logs)
+        assertFalse(logs.any { "54321" in it })
     }
 
     @Test
