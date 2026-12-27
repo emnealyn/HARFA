@@ -8,7 +8,7 @@ interface AudioPlayer {
     val playbackState: StateFlow<AudioPlaybackState>
     val playbackProgress: StateFlow<AudioPlaybackProgress>
 
-    fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean
+    fun toggle(songId: String, assetPath: String, onCompleted: () -> Unit): Boolean
 
     fun seekTo(positionMs: Long): Boolean
 

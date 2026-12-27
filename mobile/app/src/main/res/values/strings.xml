@@ -75,6 +75,10 @@
     <string name="reference_track_play">Play reference track</string>
     <string name="reference_track_pause">Pause reference track</string>
     <string name="reference_track_preparing">Preparing reference track...</string>
+    <string name="reference_track_missing">The reference track file could not be found.</string>
+    <string name="reference_track_invalid">The reference track file is damaged or has an unsupported format.</string>
+    <string name="reference_track_audio_unavailable">Audio is temporarily unavailable. Try again.</string>
+    <string name="reference_track_seek_failed">Could not seek in the reference track.</string>
     <string name="reference_track_error">Could not play the reference track.</string>
     <string name="stop_learning">Finish</string>
     <string name="start_learning">Start learning</string>

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -35,12 +36,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.harpapp.R
+import com.example.harpapp.domain.model.AudioPlaybackError
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.CatalogIssue
 import com.example.harpapp.domain.model.CatalogErrorCode
@@ -273,10 +277,12 @@ private fun SongWarnings(
 private fun ReferenceTrackButton(
     isPlaying: Boolean,
     isPreparingAudio: Boolean,
+    isRetry: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val buttonContentDescription = when {
+        isRetry -> stringResource(R.string.retry)
         isPreparingAudio -> stringResource(R.string.reference_track_preparing)
         isPlaying -> stringResource(R.string.reference_track_pause)
         else -> stringResource(R.string.reference_track_play)
@@ -302,7 +308,11 @@ private fun ReferenceTrackButton(
             )
         } else {
             Icon(
-                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                imageVector = when {
+                    isRetry -> Icons.Default.Refresh
+                    isPlaying -> Icons.Default.Pause
+                    else -> Icons.Default.PlayArrow
+                },
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )
@@ -313,79 +323,81 @@ private fun ReferenceTrackButton(
 @Composable
 private fun ReferenceTrackControls(
     progress: AudioPlaybackProgress,
-    fallbackDurationText: String,
     isPlaying: Boolean,
     isPreparingAudio: Boolean,
-    audioPlaybackError: Throwable?,
+    audioPlaybackError: AudioPlaybackError?,
     onPlayPauseClick: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val totalTimeText = if (progress.durationMs > 0L) {
-        formatPlaybackTime(progress.durationMs)
-    } else {
-        fallbackDurationText
-    }
-
-    Column(
-        modifier = modifier.fillMaxWidth()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (audioPlaybackError != null) {
+                Text(
+                    text = stringResource(referenceTrackErrorMessage(audioPlaybackError)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            } else {
+                val durationKnown = !isPreparingAudio && progress.durationMs > 0L
                 PlaybackWaveform(
                     progress = progress,
-                    enabled = !isPreparingAudio && progress.durationMs > 0L,
+                    enabled = durationKnown,
                     onSeek = { fraction ->
                         val positionMs =
                             (progress.durationMs.toDouble() * fraction).toLong()
                         onSeek(positionMs)
                     }
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                if (durationKnown) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = formatPlaybackTime(progress.positionMs),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = formatPlaybackTime(progress.durationMs),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (isPreparingAudio) {
                     Text(
-                        text = formatPlaybackTime(progress.positionMs),
+                        text = stringResource(R.string.reference_track_preparing),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = totalTimeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            ReferenceTrackButton(
-                isPlaying = isPlaying,
-                isPreparingAudio = isPreparingAudio,
-                onClick = onPlayPauseClick,
-                modifier = Modifier.size(48.dp)
-            )
         }
 
-        when {
-            isPreparingAudio -> Text(
-                text = stringResource(R.string.reference_track_preparing),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            audioPlaybackError != null -> Text(
-                text = stringResource(R.string.reference_track_error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
+        Spacer(modifier = Modifier.width(12.dp))
+        ReferenceTrackButton(
+            isPlaying = isPlaying,
+            isPreparingAudio = isPreparingAudio,
+            isRetry = audioPlaybackError != null,
+            onClick = onPlayPauseClick,
+            modifier = Modifier.size(48.dp)
+        )
     }
+}
+
+private fun referenceTrackErrorMessage(error: AudioPlaybackError): Int = when (error) {
+    AudioPlaybackError.MISSING_FILE -> R.string.reference_track_missing
+    AudioPlaybackError.INVALID_MIDI, AudioPlaybackError.INVALID_DURATION -> R.string.reference_track_invalid
+    AudioPlaybackError.AUDIO_FOCUS_DENIED -> R.string.reference_track_audio_unavailable
+    AudioPlaybackError.SEEK_FAILED -> R.string.reference_track_seek_failed
+    AudioPlaybackError.READ_FAILED, AudioPlaybackError.PREPARE_FAILED, AudioPlaybackError.PLAYBACK_FAILED ->
+        R.string.reference_track_error
 }
 
 @Composable
@@ -501,7 +513,7 @@ fun SongContent(
     onResumeLearningClick: () -> Unit = {},
     onRestartLearningClick: () -> Unit = {},
     isPreparingAudio: Boolean = false,
-    audioPlaybackError: Throwable? = null,
+    audioPlaybackError: AudioPlaybackError? = null,
     audioPlaybackProgress: AudioPlaybackProgress = AudioPlaybackProgress.EMPTY,
     onSeek: (Long) -> Unit = {},
     currentNoteIndex: Int = -1,
@@ -641,15 +653,16 @@ fun SongContent(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    ReferenceTrackControls(
-                        progress = audioPlaybackProgress,
-                        fallbackDurationText = song.duration,
-                        isPlaying = isPlaying,
-                        isPreparingAudio = isPreparingAudio,
-                        audioPlaybackError = audioPlaybackError,
-                        onPlayPauseClick = onPlayPauseClick,
-                        onSeek = onSeek
-                    )
+                    if (!song.midiFilePath.isNullOrBlank()) {
+                        ReferenceTrackControls(
+                            progress = audioPlaybackProgress,
+                            isPlaying = isPlaying,
+                            isPreparingAudio = isPreparingAudio,
+                            audioPlaybackError = audioPlaybackError,
+                            onPlayPauseClick = onPlayPauseClick,
+                            onSeek = onSeek
+                        )
+                    }
 
                     if (!lowWindow && hasWarnings) {
                         warnings(Modifier.padding(top = 8.dp))
@@ -731,15 +744,16 @@ fun SongContent(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                ReferenceTrackControls(
-                    progress = audioPlaybackProgress,
-                    fallbackDurationText = song.duration,
-                    isPlaying = isPlaying,
-                    isPreparingAudio = isPreparingAudio,
-                    audioPlaybackError = audioPlaybackError,
-                    onPlayPauseClick = onPlayPauseClick,
-                    onSeek = onSeek
-                )
+                if (!song.midiFilePath.isNullOrBlank()) {
+                    ReferenceTrackControls(
+                        progress = audioPlaybackProgress,
+                        isPlaying = isPlaying,
+                        isPreparingAudio = isPreparingAudio,
+                        audioPlaybackError = audioPlaybackError,
+                        onPlayPauseClick = onPlayPauseClick,
+                        onSeek = onSeek
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 

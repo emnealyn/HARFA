@@ -76,6 +76,10 @@
     <string name="reference_track_play">Odtwórz ścieżkę referencyjną</string>
     <string name="reference_track_pause">Wstrzymaj ścieżkę referencyjną</string>
     <string name="reference_track_preparing">Przygotowywanie ścieżki referencyjnej...</string>
+    <string name="reference_track_missing">Nie udało się znaleźć pliku ścieżki referencyjnej.</string>
+    <string name="reference_track_invalid">Plik ścieżki referencyjnej jest uszkodzony lub ma nieobsługiwany format.</string>
+    <string name="reference_track_audio_unavailable">Dźwięk jest chwilowo niedostępny. Spróbuj ponownie.</string>
+    <string name="reference_track_seek_failed">Nie udało się przewinąć ścieżki referencyjnej.</string>
     <string name="reference_track_error">Nie udało się odtworzyć ścieżki referencyjnej.</string>
     <string name="stop_learning">Zakończ</string>
     <string name="start_learning">Zacznij naukę</string>

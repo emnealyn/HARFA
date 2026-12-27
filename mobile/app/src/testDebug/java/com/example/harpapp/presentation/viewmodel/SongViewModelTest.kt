@@ -2,6 +2,7 @@ package com.example.harpapp.presentation.viewmodel
 
 import com.example.harpapp.device.simulator.FakeInstrumentRepository
 import com.example.harpapp.domain.model.Accidental
+import com.example.harpapp.domain.model.AudioPlaybackError
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
 import com.example.harpapp.domain.model.CatalogErrorCode
@@ -159,9 +160,9 @@ class SongViewModelTest {
         assertFalse(viewModel.isPreparingAudio.value)
         assertNull(viewModel.audioPlaybackError.value)
 
-        val failure = IllegalStateException("audio unavailable")
+        val failure = AudioPlaybackError.INVALID_MIDI
         SilentAudioPlayer.playbackStateMutable.value =
-            AudioPlaybackState.Error("midi/test.mid", failure)
+            AudioPlaybackState.Error(failure)
 
         assertFalse(viewModel.isPlaying.value)
         assertFalse(viewModel.isPreparingAudio.value)
@@ -1144,7 +1145,7 @@ class SongViewModelTest {
         override val playbackState: StateFlow<AudioPlaybackState> = playbackStateMutable
         override val playbackProgress: StateFlow<AudioPlaybackProgress> = playbackProgressMutable
 
-        override fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean {
+        override fun toggle(songId: String, assetPath: String, onCompleted: () -> Unit): Boolean {
             toggleCalls++
             return false
         }

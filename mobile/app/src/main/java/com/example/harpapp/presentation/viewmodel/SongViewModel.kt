@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.harpapp.device.bluetooth.BleDiagnostics
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
+import com.example.harpapp.domain.model.AudioPlaybackError
 import com.example.harpapp.domain.model.CatalogIssue
 import com.example.harpapp.domain.model.CatalogErrorCode
 import com.example.harpapp.domain.model.CatalogLoadException
@@ -102,8 +103,8 @@ class SongViewModel(
     val isPreparingAudio: State<Boolean> = derivedStateOf {
         _audioPlaybackState.value is AudioPlaybackState.Preparing
     }
-    val audioPlaybackError: State<Throwable?> = derivedStateOf {
-        (_audioPlaybackState.value as? AudioPlaybackState.Error)?.cause
+    val audioPlaybackError: State<AudioPlaybackError?> = derivedStateOf {
+        (_audioPlaybackState.value as? AudioPlaybackState.Error)?.reason
     }
 
     private val _progress = mutableStateOf<LessonProgress?>(null)
@@ -685,8 +686,9 @@ class SongViewModel(
     }
 
     fun togglePlayPause() {
-        val fileName = currentSong?.midiFilePath ?: return
-        audioPlayer.toggle(fileName) {}
+        val song = currentSong ?: return
+        val assetPath = song.midiFilePath?.takeIf { it.isNotBlank() } ?: return
+        audioPlayer.toggle(song.id, assetPath) {}
     }
 
     fun seekTo(positionMs: Long): Boolean = audioPlayer.seekTo(positionMs)
