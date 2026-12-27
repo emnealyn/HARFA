@@ -63,7 +63,7 @@ internal class HarpSession(private val sendFrame: suspend (Long, ByteArray) -> U
                 return@withLock info
             }
         }
-        throw HarpHandshakeException("No DEVICE_INFO after ${MAX_HELLO_RETRIES + 1} HELLO writes")
+        throw HarpHandshakeTimeoutException(MAX_HELLO_RETRIES + 1)
     }
 
     suspend fun sendCommand(generation: Long, messageFactory: (seq: Int) -> HarpMessage) {
@@ -211,7 +211,10 @@ internal class HarpSession(private val sendFrame: suspend (Long, ByteArray) -> U
     }
 }
 
-internal class HarpHandshakeException(message: String) : IOException(message)
+internal open class HarpHandshakeException(message: String) : IOException(message)
+
+internal class HarpHandshakeTimeoutException(attempts: Int) :
+    HarpHandshakeException("No DEVICE_INFO after $attempts HELLO writes")
 
 internal class HarpProtocolVersionException(
     val version: Int? = null,
@@ -235,6 +238,8 @@ internal class HarpWriteRejectedException(
 ) : IOException(
     "RX write rejected: ATT 0x${cause.status.toString(16)}, HARFA status=$protocolStatus",
     cause
-)
+) {
+    val attStatus: Int = cause.status
+}
 
 internal class HarpStaleSessionException(message: String) : IOException(message)

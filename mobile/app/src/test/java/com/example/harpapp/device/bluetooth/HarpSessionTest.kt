@@ -85,7 +85,7 @@ class HarpSessionTest {
     fun missingDeviceInfoAllowsThreeFurtherHelloWritesThenFails() = runTest {
         val generation = session.openConnection()
         val failure = runCatching { session.start(generation) }.exceptionOrNull()
-        assertTrue(failure is HarpHandshakeException)
+        assertTrue(failure is HarpHandshakeTimeoutException)
         assertEquals(4, frames.size)
         assertEquals(4000L, testScheduler.currentTime)
     }

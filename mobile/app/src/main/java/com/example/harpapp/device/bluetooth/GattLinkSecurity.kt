@@ -82,7 +82,7 @@ internal class GattLinkSecurity(
             fail(BleAttSecurityException(status, "CCCD"))
         }
         if (status != BluetoothGatt.GATT_SUCCESS) {
-            fail(BleServiceDiscoveryException("Could not write TX CCCD: status=$status"))
+            fail(BleServiceDiscoveryException("Could not write TX CCCD: status=$status", status))
         }
         phase = Phase.READY
         return true
@@ -92,7 +92,7 @@ internal class GattLinkSecurity(
         phase == Phase.PAIRING -> BlePairingException("GATT disconnected before HARFA pairing completed: status=$status")
         bonded && status == HCI_PIN_OR_KEY_MISSING -> BleBondLostException("GATT link key is missing")
         bonded && status == HCI_AUTHENTICATION_FAILURE -> BleLinkEncryptionException("GATT authentication failed: status=$status")
-        else -> IOException("BLE GATT connection failed: status=$status, state=$newState")
+        else -> BleGattConnectionException(status, newState)
     }
 
     fun onTimeout(): IOException = failure ?: when (phase) {

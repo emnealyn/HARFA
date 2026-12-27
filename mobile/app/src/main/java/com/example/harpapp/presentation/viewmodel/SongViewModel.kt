@@ -6,6 +6,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.harpapp.device.bluetooth.BleDiagnostics
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
 import com.example.harpapp.domain.model.CatalogIssue
@@ -77,9 +78,10 @@ class SongViewModel(
     private val _uiState = mutableStateOf<SongUiState>(SongUiState.Loading)
     val uiState: State<SongUiState> = _uiState
 
+    private val bleDiagnostics = BleDiagnostics()
     private val lessonController =
         lessonControllerFactory.create(viewModelScope) { error ->
-            Log.e(TAG, "Nie udało się wysłać komendy lekcji do harfy", error)
+            bleDiagnostics.record(BleDiagnostics.Event.LESSON_COMMAND_FAILED, BleDiagnostics.Stage.COMMAND, cause = error)
         }
     val song: State<Song?> = derivedStateOf {
         (_uiState.value as? SongUiState.Ready)?.song

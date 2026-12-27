@@ -19,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -35,12 +36,17 @@ import java.util.concurrent.CopyOnWriteArrayList
 class BluetoothInstrumentRepositorySecurityTest {
     private val transport = TestTransport()
     private val device = InstrumentDevice("HARFA test", "00:11:22:33:44:55")
+    private val logs = CopyOnWriteArrayList<String>()
     private val context = object : ContextWrapper(InstrumentationRegistry.getInstrumentation().targetContext) {
         override fun getApplicationContext() = this
         override fun getSharedPreferences(name: String, mode: Int) =
             super.getSharedPreferences("ble_security_test_$name", mode)
     }
-    private val repository = BluetoothInstrumentRepository(context, transport)
+    private val repository = BluetoothInstrumentRepository(
+        context,
+        transport,
+        diagnostics = BleDiagnostics { _, message -> logs += message }
+    )
 
     @After
     fun disconnect() = repository.disconnect()
@@ -57,6 +63,8 @@ class BluetoothInstrumentRepositorySecurityTest {
         assertEquals(listOf(1L), transport.closed.toList())
         assertEquals(listOf(2L to HarpMessage.Hello(0, 3, 0)), transport.writes.toList())
         assertEquals(SessionId(2), repository.currentSession.value)
+        assertTrue("event=ble_retrying stage=service_discovery reason=encryption_failed attempt=1 status=15" in logs)
+        assertTrue("event=ble_connected stage=handshake attempt=2" in logs)
     }
 
     @Test
@@ -179,6 +187,59 @@ class BluetoothInstrumentRepositorySecurityTest {
         assertEquals(ConnectionState.DISCONNECTED, repository.connectionState.first())
         assertNull(repository.currentSession.value)
         assertFalse(transport.writes.any { it.first == 2L })
+        assertFalse(logs.any { it.startsWith("event=ble_connection_lost") || it.startsWith("event=ble_connection_failed") })
+    }
+
+    @Test
+    fun missingDeviceInfoPublishesTimeoutDuringHandshake() = runBlocking {
+        transport.respondsToHello = false
+
+        withTimeout(10_000) { repository.connect(device) }
+
+        assertEquals(ConnectionErrorCode.TIMEOUT, awaitConnectionError())
+        assertNull(repository.currentSession.value)
+        assertTrue("event=ble_connection_failed stage=handshake reason=timeout attempt=1" in logs)
+    }
+
+    @Test
+    fun connectionFailureOmitsDeviceDetailsFromUiStateAndLogs() = runBlocking {
+        transport.onConnect = { throw IllegalArgumentException("Could not connect to $device") }
+
+        repository.connect(device)
+
+        val error = (repository.connectionState.first() as ConnectionState.ERROR).error
+        assertEquals(ConnectionErrorCode.CONNECTION_FAILED, error.code)
+        assertNull(error.detail)
+        assertEquals(
+            "event=ble_connection_failed stage=service_discovery reason=connection_failed attempt=1",
+            logs.last()
+        )
+    }
+
+    @Test
+    fun unexpectedGattDisconnectEndsSessionAndLogsStatus() = runBlocking {
+        repository.connect(device)
+        val generation = checkNotNull(repository.currentSession.value).value
+
+        transport.events.emit(TransportEvent.Disconnected(generation, BleGattConnectionException(8, 0)))
+        withTimeout(5_000) { repository.connectionState.first { it == ConnectionState.DISCONNECTED } }
+
+        assertNull(repository.currentSession.value)
+        assertTrue("event=ble_connection_lost stage=connected reason=connection_failed attempt=1 status=8" in logs)
+    }
+
+    @Test
+    fun gattDisconnectDuringHandshakePublishesConnectionError() = runBlocking {
+        transport.respondsToHello = false
+        val connecting = launch { repository.connect(device) }
+        val (generation, _) = withTimeout(5_000) { transport.writeEvents.first() }
+
+        transport.events.emit(TransportEvent.Disconnected(generation, BleGattConnectionException(8, 0)))
+
+        assertEquals(ConnectionErrorCode.CONNECTION_FAILED, awaitConnectionError())
+        withTimeout(5_000) { connecting.join() }
+        assertNull(repository.currentSession.value)
+        assertTrue("event=ble_connection_failed stage=handshake reason=connection_failed attempt=1 status=8" in logs)
     }
 
     @Test
@@ -236,6 +297,7 @@ class BluetoothInstrumentRepositorySecurityTest {
         val writes = CopyOnWriteArrayList<Pair<Long, HarpMessage>>()
         @Volatile var onConnect: suspend (Int) -> Unit = {}
         @Volatile var onWrite: (Long, HarpMessage) -> Unit = { _, _ -> }
+        @Volatile var respondsToHello = true
         @Volatile private var generation: Long? = null
 
         override suspend fun connect(device: InstrumentDevice, generation: Long, onStage: (TransportConnectionStage) -> Unit) {
@@ -253,7 +315,7 @@ class BluetoothInstrumentRepositorySecurityTest {
             writes += write
             writeEvents.emit(write)
             onWrite(generation, message)
-            if (message is HarpMessage.Hello) {
+            if (message is HarpMessage.Hello && respondsToHello) {
                 notify(generation, HarpMessage.DeviceInfo(0, 3, 0, 1, 0, 0, 1, 15, Capabilities.LEDS or Capabilities.LESSON or Capabilities.BATTERY, 42))
             }
         }
