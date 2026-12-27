@@ -18,7 +18,6 @@ import com.example.harpapp.domain.model.TuningType
 import com.example.harpapp.domain.repository.SongRepository
 import com.example.harpapp.domain.repository.TuningRepository
 import com.example.harpapp.domain.usecase.AnalyzeTuningUseCase
-import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.GetTuningsUseCase
 import kotlinx.coroutines.CoroutineStart
@@ -55,7 +54,6 @@ class HarpViewModelTest {
         viewModel = HarpViewModel(
             instrumentRepository = harp,
             getSongUseCase = GetSongUseCase(songs),
-            getSongTuningUseCase = GetSongTuningUseCase(tunings),
             analyzeTuningUseCase = AnalyzeTuningUseCase(),
             getTuningsUseCase = GetTuningsUseCase(tunings)
         )

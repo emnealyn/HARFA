@@ -145,7 +145,6 @@ class AppContainer(
         harpViewModelFactory = HarpViewModelFactory(
             instrumentRepository = instrumentRepository,
             getSongUseCase = getSongUseCase,
-            getSongTuningUseCase = getSongTuningUseCase,
             analyzeTuningUseCase = analyzeTuningUseCase,
             getTuningsUseCase = getTuningsUseCase
         )

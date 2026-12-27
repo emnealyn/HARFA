@@ -3,6 +3,13 @@
     <string name="app_name">HARPApp</string>
     <string name="initialization_error_title">Nie udało się uruchomić aplikacji</string>
     <string name="initialization_error_message">Nie udało się wczytać danych startowych aplikacji.</string>
+    <string name="song_catalog_unavailable">Katalog utworów jest niedostępny.</string>
+    <string name="tuning_catalog_unavailable">Nie udało się wczytać listy tonacji.</string>
+    <string name="catalog_error_missing_file">Brakuje pliku katalogu.</string>
+    <string name="catalog_error_read_failed">Nie udało się odczytać pliku katalogu.</string>
+    <string name="catalog_error_invalid_format">Plik katalogu ma nieprawidłowy format.</string>
+    <string name="catalog_error_empty">Katalog jest pusty.</string>
+    <string name="catalog_error_invalid_data">Katalog zawiera nieprawidłowe dane.</string>
     <string name="retry_initialization">Spróbuj ponownie</string>
     <string name="no_songs_found">Nie znaleziono piosenek :(</string>
     <string name="try_changing_your_search_phrase_or_clear_some_filters">Spróbuj zmienić frazę wyszukiwania lub wyczyść niektóre filtry</string>

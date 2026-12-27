@@ -63,7 +63,7 @@ fun AppNavGraph(
 
         is AppInitializationState.Error -> {
             InitializationErrorScreen(
-                message = initializationState.message,
+                error = initializationState,
                 onRetry = onRetryInitialization
             )
             return
@@ -400,8 +400,8 @@ fun AppNavGraph(
 
                 composable(Routes.GUIDE) {
                     val guideViewModel: GuideViewModel = viewModel(factory = appContainer.guideViewModelFactory)
-                    val tunings by guideViewModel.tunings.collectAsState()
-                    GuideScreen(tunings = tunings)
+                    val tuningCatalog by guideViewModel.tuningCatalog.collectAsState()
+                    GuideScreen(tuningCatalog, onRetryTuningCatalog = guideViewModel::retryTuningCatalog)
                 }
 
                 composable(Routes.BLUETOOTH) {

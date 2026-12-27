@@ -10,6 +10,8 @@ import com.example.harpapp.device.bluetooth.BleDiagnostics
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
 import com.example.harpapp.domain.model.CatalogIssue
+import com.example.harpapp.domain.model.CatalogErrorCode
+import com.example.harpapp.domain.model.CatalogLoadException
 import com.example.harpapp.domain.model.ConnectionState
 import com.example.harpapp.domain.model.InstrumentState
 import com.example.harpapp.domain.model.Lesson
@@ -159,9 +161,12 @@ class SongViewModel(
     private val _configurationKnown = mutableStateOf(false)
     private val _suggestedTuning = mutableStateOf<Tuning?>(null)
     val songTuning: State<Tuning?> = _suggestedTuning
+    private val _tuningCatalogError = mutableStateOf<CatalogErrorCode?>(null)
+    val tuningCatalogError: State<CatalogErrorCode?> = _tuningCatalogError
     private val _pendingStart = mutableStateOf<PendingStart?>(null)
     private val lessonAttemptTracker = LessonAttemptTracker(lessonAttemptClock)
     private var loadJob: Job? = null
+    private var tuningRetryJob: Job? = null
     private var progressSaveJob: Job? = null
     private var attemptSaveJob: Job? = null
     private var sessionTransitionJob: Job? = null
@@ -360,6 +365,7 @@ class SongViewModel(
         sessionTransitionJob?.cancel()
         stopSessionSubscriptions()
         loadJob?.cancel()
+        tuningRetryJob?.cancel()
         loadJob = null
         val current = _progress.value
         if (current != null && !current.isCompleted) {
@@ -398,10 +404,12 @@ class SongViewModel(
         if (!forceReload && (uiState.value as? SongUiState.Ready)?.song?.id == songId) return
 
         loadJob?.cancel()
+        tuningRetryJob?.cancel()
         _uiState.value = SongUiState.Loading
         audioPlayer.release()
         clearLessonState()
         _suggestedTuning.value = null
+        _tuningCatalogError.value = null
 
         loadJob = viewModelScope.launch {
             try {
@@ -411,8 +419,7 @@ class SongViewModel(
                     return@launch
                 }
 
-                val suggestedTuning = getSongTuningUseCase(song)
-                _suggestedTuning.value = suggestedTuning
+                loadSongTuning(song)
 
                 val savedProgress = getSongProgressUseCase.invoke(songId)
                 if (
@@ -439,6 +446,23 @@ class SongViewModel(
                 _uiState.value = SongUiState.Error(exception)
                 logError("Nie udało się załadować utworu $songId", exception)
             }
+        }
+    }
+
+    fun retryTuningCatalog() {
+        val song = currentSong ?: return
+        if (tuningRetryJob?.isActive == true) return
+        tuningRetryJob = viewModelScope.launch { loadSongTuning(song) }
+    }
+
+    private suspend fun loadSongTuning(song: Song) {
+        try {
+            val tuning = getSongTuningUseCase(song)
+            _suggestedTuning.value = tuning
+            _tuningCatalogError.value = null
+        } catch (failure: CatalogLoadException) {
+            _suggestedTuning.value = null
+            _tuningCatalogError.value = failure.code
         }
     }
 

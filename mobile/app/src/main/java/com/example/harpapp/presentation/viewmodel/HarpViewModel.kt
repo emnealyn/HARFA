@@ -14,7 +14,6 @@ import com.example.harpapp.domain.model.TuningAnalysis
 import com.example.harpapp.domain.repository.InstrumentRepository
 import com.example.harpapp.domain.model.isOperationInProgress
 import com.example.harpapp.domain.usecase.AnalyzeTuningUseCase
-import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.GetTuningsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,9 +22,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface HarpUiState {
@@ -55,17 +54,24 @@ data class HarpTarget(
 class HarpViewModel(
     instrumentRepository: InstrumentRepository,
     private val getSongUseCase: GetSongUseCase,
-    private val getSongTuningUseCase: GetSongTuningUseCase,
     private val analyzeTuningUseCase: AnalyzeTuningUseCase,
-    private val getTuningsUseCase: GetTuningsUseCase
+    getTuningsUseCase: GetTuningsUseCase
 ) : ViewModel() {
+    private val tuningCatalogRequests = MutableStateFlow(0)
+    val tuningCatalog = tuningCatalogRequests.loadTuningCatalog(getTuningsUseCase)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TuningCatalogUiState.Loading)
+
+    fun retryTuningCatalog() {
+        tuningCatalogRequests.update { it + 1 }
+    }
 
     val detectedTunings: StateFlow<List<Tuning>> = combine(
-        flow { emit(getTuningsUseCase()) },
+        tuningCatalog,
         instrumentRepository.instrumentState,
         instrumentRepository.configurationKnown
-    ) { tunings, state, known ->
-        if (known) tunings.filter { it.matches(state) } else emptyList()
+    ) { catalog, state, known ->
+        if (known && catalog is TuningCatalogUiState.Ready) catalog.tunings.filter { it.matches(state) }
+        else emptyList()
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -74,17 +80,17 @@ class HarpViewModel(
 
     private val targetSongId = MutableStateFlow<String?>(null)
 
-    private val targetSong = targetSongId.map { songId ->
-        songId?.let { getSongUseCase(it) }?.let { song -> song to getSongTuningUseCase(song) }
-    }
+    private val targetSong = targetSongId.map { songId -> songId?.let { getSongUseCase(it) } }
 
     val target: StateFlow<HarpTarget?> = combine(
         targetSong,
+        tuningCatalog,
         instrumentRepository.instrumentState,
         instrumentRepository.configurationKnown,
         instrumentRepository.connectionState
-    ) { songWithTuning, state, configurationKnown, connection ->
-        songWithTuning?.let { (song, tuning) ->
+    ) { target, catalog, state, configurationKnown, connection ->
+        target?.let { song ->
+            val tuning = (catalog as? TuningCatalogUiState.Ready)?.tunings?.firstOrNull { it.id == song.tuningId }
             val known = configurationKnown && connection == ConnectionState.CONNECTED
             HarpTarget(
                 songTitle = song.title,

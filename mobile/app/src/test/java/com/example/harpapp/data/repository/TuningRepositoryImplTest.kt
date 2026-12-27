@@ -4,6 +4,8 @@ import com.example.harpapp.data.catalog.TuningCatalogDataSource
 import com.example.harpapp.data.catalog.dto.TuningCatalogDto
 import com.example.harpapp.data.catalog.dto.TuningInfoDto
 import com.example.harpapp.domain.model.Accidental
+import com.example.harpapp.domain.model.CatalogErrorCode
+import com.example.harpapp.domain.model.CatalogLoadException
 import com.example.harpapp.domain.model.NoteName
 import com.example.harpapp.domain.model.TuningType
 import kotlinx.coroutines.test.runTest
@@ -18,16 +20,16 @@ class TuningRepositoryImplTest {
         private val tunings: List<TuningCatalogDto>
     ) : TuningCatalogDataSource {
         override fun getTunings(): List<TuningCatalogDto> = tunings
-        override fun getTuning(tuningId: String): TuningCatalogDto? = tunings.firstOrNull { it.id == tuningId }
     }
 
     private val warnings = mutableListOf<String>()
+    private val failures = mutableListOf<String>()
 
     private fun levers(vararg changed: Pair<String, String>): Map<String, String> =
         NoteName.entries.associate { it.name to "NATURAL" } + changed
 
     private fun repository(vararg tunings: TuningCatalogDto) =
-        TuningRepositoryImpl(FakeTuningCatalogDataSource(tunings.toList())) { warnings += it }
+        TuningRepositoryImpl(FakeTuningCatalogDataSource(tunings.toList()), { failures += it }, { warnings += it })
 
     @Test
     fun `poprawny wpis katalogu mapuje sie na strojenie domenowe`() = runTest {
@@ -71,21 +73,27 @@ class TuningRepositoryImplTest {
 
     @Test
     fun `nieznane id zwraca null bez ostrzezenia`() = runTest {
-        assertNull(repository().getTuning("missing"))
+        assertNull(repository(TuningCatalogDto("c-major", "C-dur", "MAJOR", levers())).getTuning("missing"))
         assertTrue(warnings.isEmpty())
     }
 
     @Test
-    fun `bledny typ zwraca null i loguje ostrzezenie`() = runTest {
+    fun `katalog z samymi blednymi wpisami zwraca jawny blad`() = runTest {
         val repo = repository(TuningCatalogDto("x", "X", "LYDIAN", levers()))
 
-        assertNull(repo.getTuning("x"))
-        assertEquals(1, warnings.size)
+        val failure = runCatching { repo.getTunings() }.exceptionOrNull() as CatalogLoadException
+
+        assertEquals(CatalogErrorCode.INVALID_DATA, failure.code)
+        assertEquals(listOf("event=catalog_entry_ignored catalog=tunings reason=invalid_data entry_index=0"), warnings)
+        assertEquals(listOf("event=catalog_load_failed catalog=tunings reason=invalid_data"), failures)
     }
 
     @Test
     fun `bledna pozycja dzwigni zwraca null`() = runTest {
-        val repo = repository(TuningCatalogDto("x", "X", "MAJOR", levers("F" to "DOUBLE_SHARP")))
+        val repo = repository(
+            TuningCatalogDto("x", "X", "MAJOR", levers("F" to "DOUBLE_SHARP")),
+            TuningCatalogDto("c-major", "C-dur", "MAJOR", levers())
+        )
 
         assertNull(repo.getTuning("x"))
     }
@@ -104,8 +112,26 @@ class TuningRepositoryImplTest {
 
     @Test
     fun `niepelna mapa dzwigni zwraca null`() = runTest {
-        val repo = repository(TuningCatalogDto("x", "X", "MAJOR", levers() - "B"))
+        val repo = repository(
+            TuningCatalogDto("x", "X", "MAJOR", levers() - "B"),
+            TuningCatalogDto("c-major", "C-dur", "MAJOR", levers())
+        )
 
         assertNull(repo.getTuning("x"))
+    }
+
+    @Test
+    fun `nieudane wczytanie mozna ponowic a poprawny katalog jest zapamietywany`() = runTest {
+        var loads = 0
+        val source = TuningCatalogDataSource {
+            if (++loads == 1) emptyList() else listOf(TuningCatalogDto("c-major", "C-dur", "MAJOR", levers()))
+        }
+        val repo = TuningRepositoryImpl(source, logFailure = { failures += it })
+
+        val failure = runCatching { repo.getTunings() }.exceptionOrNull() as CatalogLoadException
+        assertEquals(CatalogErrorCode.EMPTY, failure.code)
+        assertEquals("c-major", repo.getTuning("c-major")?.id)
+        assertEquals(1, repo.getTunings().size)
+        assertEquals(2, loads)
     }
 }

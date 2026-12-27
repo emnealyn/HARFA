@@ -4,6 +4,9 @@ import com.example.harpapp.device.simulator.FakeInstrumentRepository
 import com.example.harpapp.domain.model.Accidental
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
+import com.example.harpapp.domain.model.CatalogErrorCode
+import com.example.harpapp.domain.model.CatalogKind
+import com.example.harpapp.domain.model.CatalogLoadException
 import com.example.harpapp.domain.model.ConnectionState
 import com.example.harpapp.domain.model.Difficulty
 import com.example.harpapp.domain.model.HarpLayout
@@ -61,6 +64,7 @@ class SongViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val harp = FakeInstrumentRepository()
+    private val tuningRepository = InMemoryTuningRepository()
     private lateinit var songs: Map<String, Song>
     private lateinit var songRepository: InMemorySongRepository
     private lateinit var attemptRepository: InMemoryLearningStatisticsRepository
@@ -96,7 +100,7 @@ class SongViewModelTest {
             lessonControllerFactory = InstrumentLessonController.Factory(harp),
             instrumentState = harp.instrumentState,
             configurationKnown = harp.configurationKnown,
-            getSongTuningUseCase = GetSongTuningUseCase(InMemoryTuningRepository),
+            getSongTuningUseCase = GetSongTuningUseCase(tuningRepository),
             analyzeTuningUseCase = AnalyzeTuningUseCase(),
             saveLessonAttemptUseCase = SaveLessonAttemptUseCase(attemptRepository),
             lessonAttemptClock = attemptClock,
@@ -1071,8 +1075,26 @@ class SongViewModelTest {
         assertNotNull(viewModel.tuningWarning.value)
     }
 
-    private object InMemoryTuningRepository : TuningRepository {
-        override suspend fun getTuning(tuningId: String): Tuning? = G_MAJOR.takeIf { it.id == tuningId }
+    @Test
+    fun unavailableTuningCatalogKeepsSongReadyAndAllowsRetry() = runTest(dispatcher) {
+        tuningRepository.failure = CatalogLoadException(CatalogKind.TUNINGS, CatalogErrorCode.INVALID_FORMAT)
+        viewModel.loadSong(TUNING_SONG_ID)
+
+        assertTrue(viewModel.uiState.value is SongUiState.Ready)
+        assertEquals(CatalogErrorCode.INVALID_FORMAT, viewModel.tuningCatalogError.value)
+        assertNull(viewModel.songTuning.value)
+
+        tuningRepository.failure = null
+        viewModel.retryTuningCatalog()
+
+        assertEquals(G_MAJOR, viewModel.songTuning.value)
+        assertNull(viewModel.tuningCatalogError.value)
+    }
+
+    private class InMemoryTuningRepository : TuningRepository {
+        var failure: CatalogLoadException? = null
+        override suspend fun getTuning(tuningId: String): Tuning? = failure?.let { throw it }
+            ?: G_MAJOR.takeIf { it.id == tuningId }
         override suspend fun getTunings(): List<Tuning> = listOf(G_MAJOR)
     }
 

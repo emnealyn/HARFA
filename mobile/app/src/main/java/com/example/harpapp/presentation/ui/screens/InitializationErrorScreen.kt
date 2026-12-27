@@ -14,10 +14,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.harpapp.R
+import com.example.harpapp.initialization.AppInitializationState
+import com.example.harpapp.presentation.ui.components.catalogErrorMessage
 
 @Composable
 fun InitializationErrorScreen(
-    message: String,
+    error: AppInitializationState.Error,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -34,16 +36,21 @@ fun InitializationErrorScreen(
             textAlign = TextAlign.Center
         )
         Text(
-            text = stringResource(R.string.initialization_error_message),
+            text = stringResource(
+                if (error is AppInitializationState.Error.Catalog) R.string.song_catalog_unavailable
+                else R.string.initialization_error_message
+            ),
             modifier = Modifier.padding(top = 12.dp),
             textAlign = TextAlign.Center
         )
-        Text(
-            text = message,
-            modifier = Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center
-        )
+        if (error is AppInitializationState.Error.Catalog) {
+            Text(
+                text = stringResource(catalogErrorMessage(error.code)),
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+        }
         Button(
             onClick = onRetry,
             modifier = Modifier.padding(top = 24.dp)

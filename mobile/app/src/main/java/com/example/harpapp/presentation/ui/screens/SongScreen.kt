@@ -43,12 +43,14 @@ import androidx.compose.ui.unit.dp
 import com.example.harpapp.R
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.CatalogIssue
+import com.example.harpapp.domain.model.CatalogErrorCode
 import com.example.harpapp.domain.model.Difficulty
 import com.example.harpapp.domain.model.LyricNote
 import com.example.harpapp.domain.model.Song
 import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
 import com.example.harpapp.presentation.ui.components.KeyInfoButton
+import com.example.harpapp.presentation.ui.components.TuningCatalogErrorNotice
 import com.example.harpapp.presentation.ui.components.home.getCoverResourceId
 import com.example.harpapp.presentation.ui.components.song.CenteredBringIntoViewSpec
 import com.example.harpapp.presentation.ui.components.song.CompletedSongDialog
@@ -105,6 +107,7 @@ fun SongScreen(
     val tuningStartWarning by viewModel.tuningStartWarning
     val stepHint by viewModel.currentStepHint
     val songTuning by viewModel.songTuning
+    val tuningCatalogError by viewModel.tuningCatalogError
 
     when (val state = uiState) {
         SongUiState.Loading -> SongLoadingScreen(modifier)
@@ -143,6 +146,8 @@ fun SongScreen(
                 isPausedByConnection = isPausedByConnection,
                 isPausedByCommand = isPausedByCommand,
                 songTuning = songTuning,
+                tuningCatalogError = tuningCatalogError,
+                onRetryTuningCatalog = viewModel::retryTuningCatalog,
                 tuningWarning = tuningWarning,
                 stepHint = stepHint,
                 tuningStartWarning = tuningStartWarning,
@@ -241,6 +246,8 @@ private fun SongWarnings(
     isPausedByConnection: Boolean,
     isPausedByCommand: Boolean,
     canRetryCommand: Boolean,
+    tuningCatalogError: CatalogErrorCode?,
+    onRetryTuningCatalog: () -> Unit,
     tuningWarning: TuningAnalysis?,
     stepHint: StepTuningHint?,
     keyName: String?,
@@ -252,6 +259,7 @@ private fun SongWarnings(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         LessonStatusBanner(isPausedByConnection, isPausedByCommand, canRetryCommand)
+        tuningCatalogError?.let { TuningCatalogErrorNotice(it, onRetryTuningCatalog) }
         TuningBanners(
             tuningWarning = tuningWarning,
             stepHint = stepHint,
@@ -509,6 +517,8 @@ fun SongContent(
     isPausedByConnection: Boolean = false,
     isPausedByCommand: Boolean = false,
     songTuning: Tuning? = null,
+    tuningCatalogError: CatalogErrorCode? = null,
+    onRetryTuningCatalog: () -> Unit = {},
     tuningWarning: TuningAnalysis? = null,
     stepHint: StepTuningHint? = null,
     tuningStartWarning: TuningAnalysis? = null,
@@ -557,12 +567,15 @@ fun SongContent(
 
     if (isLandscape) {
         val infoScrollState = rememberScrollState()
-        val hasWarnings = isPausedByConnection || isPausedByCommand || tuningWarning != null || stepHint != null
+        val hasWarnings = isPausedByConnection || isPausedByCommand || tuningCatalogError != null ||
+            tuningWarning != null || stepHint != null
         val warnings: @Composable (Modifier) -> Unit = { warningsModifier ->
             SongWarnings(
                 isPausedByConnection = isPausedByConnection,
                 isPausedByCommand = isPausedByCommand,
                 canRetryCommand = canToggleLessonPause,
+                tuningCatalogError = tuningCatalogError,
+                onRetryTuningCatalog = onRetryTuningCatalog,
                 tuningWarning = tuningWarning,
                 stepHint = stepHint,
                 keyName = songTuning?.name,
@@ -571,7 +584,7 @@ fun SongContent(
             )
         }
 
-        LaunchedEffect(lowWindow, isPausedByConnection, tuningWarning, stepHint) {
+        LaunchedEffect(lowWindow, isPausedByConnection, tuningCatalogError, tuningWarning, stepHint) {
             if (lowWindow && hasWarnings) infoScrollState.animateScrollTo(0)
         }
 
@@ -736,6 +749,10 @@ fun SongContent(
                     canToggleLessonPause,
                     Modifier.padding(bottom = 16.dp)
                 )
+
+                tuningCatalogError?.let {
+                    TuningCatalogErrorNotice(it, onRetryTuningCatalog, Modifier.padding(bottom = 16.dp))
+                }
 
                 TuningBanners(
                     tuningWarning = tuningWarning,

@@ -2,6 +2,13 @@
     <string name="app_name">HARPApp</string>
     <string name="initialization_error_title">Could not start the application</string>
     <string name="initialization_error_message">The application could not load its initial data.</string>
+    <string name="song_catalog_unavailable">The song catalog is unavailable.</string>
+    <string name="tuning_catalog_unavailable">Could not load the list of musical keys.</string>
+    <string name="catalog_error_missing_file">The catalog file is missing.</string>
+    <string name="catalog_error_read_failed">The catalog file could not be read.</string>
+    <string name="catalog_error_invalid_format">The catalog file has an invalid format.</string>
+    <string name="catalog_error_empty">The catalog is empty.</string>
+    <string name="catalog_error_invalid_data">The catalog contains invalid data.</string>
     <string name="retry_initialization">Retry</string>
     <string name="no_songs_found">No songs found :(</string>
     <string name="try_changing_your_search_phrase_or_clear_some_filters">Try changing your search phrase or clear some filters</string>

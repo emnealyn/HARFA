@@ -1,37 +1,44 @@
 package com.example.harpapp.data.catalog
 
 import android.content.Context
-import android.util.Log
 import com.example.harpapp.data.catalog.dto.TuningCatalogDto
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
-import java.io.InputStreamReader
+import com.example.harpapp.data.catalog.dto.TuningInfoDto
+import com.example.harpapp.domain.model.CatalogKind
+import com.google.gson.JsonObject
 
-interface TuningCatalogDataSource {
-    fun getTunings(): List<TuningCatalogDto>
-    fun getTuning(tuningId: String): TuningCatalogDto?
+fun interface TuningCatalogDataSource {
+    fun getTunings(): List<TuningCatalogDto?>
 }
 
 class AssetTuningCatalogDataSource(
     private val context: Context,
     private val fileName: String = "tunings.json"
 ) : TuningCatalogDataSource {
+    override fun getTunings(): List<TuningCatalogDto?> =
+        TuningCatalogParser.parse(readCatalogAsset(CatalogKind.TUNINGS) { context.assets.open(fileName) })
+}
 
-    override fun getTunings(): List<TuningCatalogDto> {
-        return try {
-            context.assets.open(fileName).use { inputStream ->
-                InputStreamReader(inputStream).use { reader ->
-                    val type = object : TypeToken<List<TuningCatalogDto>>() {}.type
-                    Gson().fromJson(reader, type) ?: emptyList()
-                }
-            }
-        } catch (exception: Exception) {
-            Log.e("AssetTuningCatalog", "Failed to load tunings from $fileName", exception)
-            emptyList()
+internal object TuningCatalogParser {
+    fun parse(text: String): List<TuningCatalogDto?> = readCatalogEntries(text, CatalogKind.TUNINGS).map { entry ->
+        val tuning = entry.takeIf { it.isJsonObject }?.asJsonObject ?: return@map null
+        val id = tuning.get("id").catalogString() ?: return@map null
+        val name = tuning.get("name").catalogString() ?: return@map null
+        val type = tuning.get("type").catalogString() ?: return@map null
+        val levers = tuning.get("levers")?.takeIf { it.isJsonObject }?.asJsonObject ?: return@map null
+        val positions = levers.entrySet().associate { (key, value) ->
+            key to (value.catalogString() ?: return@map null)
         }
+        val info = tuning.get("info")?.takeIf { it.isJsonObject }?.asJsonObject?.toInfo()
+        TuningCatalogDto(id, name, type, positions, info)
     }
 
-    override fun getTuning(tuningId: String): TuningCatalogDto? {
-        return getTunings().firstOrNull { it.id == tuningId }
+    private fun JsonObject.toInfo(): TuningInfoDto? {
+        val description = get("description")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val pl = description.get("pl").catalogString() ?: return null
+        val en = description.get("en").catalogString() ?: return null
+        val notes = get("notes")?.takeIf { it.isJsonArray }?.asJsonArray?.map {
+            it.catalogString() ?: return null
+        } ?: return null
+        return TuningInfoDto(mapOf("pl" to pl, "en" to en), notes, get("enharmonic").catalogString())
     }
 }
