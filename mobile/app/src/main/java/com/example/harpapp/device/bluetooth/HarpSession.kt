@@ -1,327 +1,240 @@
 package com.example.harpapp.device.bluetooth
 
-import com.example.harpapp.protocol.DecodeResult
-import com.example.harpapp.protocol.HarpCodec
-import com.example.harpapp.protocol.HarpMessage
-import com.example.harpapp.protocol.HarpProtocol
-import com.example.harpapp.protocol.SessionIds
-import com.example.harpapp.protocol.StatusCode
-import kotlinx.coroutines.CompletableDeferred
+import com.example.harpapp.protocol.v3.AttErrors
+import com.example.harpapp.protocol.v3.DecodeResult
+import com.example.harpapp.protocol.v3.HarpCodec
+import com.example.harpapp.protocol.v3.HarpMessage
+import com.example.harpapp.protocol.v3.HarpProtocol
+import com.example.harpapp.protocol.v3.StatusCode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
-import kotlin.random.Random
 
 internal sealed interface HarpSessionEvent {
-    data class Message(
-        val message: HarpMessage,
-        val sequenceGap: SequenceGap? = null
-    ) : HarpSessionEvent
-
+    data class Message(val message: HarpMessage, val sequenceGap: SequenceGap? = null) : HarpSessionEvent
     data class InvalidFrame(val status: StatusCode) : HarpSessionEvent
-    data class StaleFrame(val message: HarpMessage, val currentSid: Int) : HarpSessionEvent
+    data class UnsupportedVersion(val error: HarpProtocolVersionException) : HarpSessionEvent
+    data object Ignored : HarpSessionEvent
 }
 
-internal data class SequenceGap(
-    val expectedSequence: Int,
-    val actualSequence: Int
-)
+internal data class SequenceGap(val expectedSequence: Int, val actualSequence: Int)
 
-internal class HarpSession(
-    initialSid: Int = Random.nextInt(SessionIds.MIN, SessionIds.MAX + 1),
-    private val sendFrame: suspend (ByteArray) -> Unit
-) {
+internal class HarpSession(private val sendFrame: suspend (Long, ByteArray) -> Unit) {
+    private val lock = Any()
+    private val writeMutex = Mutex()
+    private var connection: Connection? = null
+    private var lastGeneration = 0L
 
-    private var state = State.IDLE
-    private var deviceInfoWaiter: CompletableDeferred<HarpMessage.DeviceInfo>? = null
-    private var pendingAck: PendingAck? = null
-    private var nextOutgoingSequence = 0
-    private var lastIncomingSequence: Int? = null
-    private val commandMutex = Mutex()
-    private var nextGeneration = 0L
+    val currentGeneration: Long?
+        get() = synchronized(lock) { connection?.generation }
 
-    private var nextSid = initialSid.also {
-        require(it in SessionIds.MIN..SessionIds.MAX) { "Invalid initial sid $it" }
+    fun openConnection(): Long = synchronized(lock) {
+        check(connection == null) { "A new HARFA session requires a new BLE connection" }
+        (++lastGeneration).also { connection = Connection(it) }
     }
 
-    var currentSid: Int = SessionIds.NONE
-        private set
-    /** Local generation used to reject commands after reconnect, even when wire `sid` repeats. */
-    var currentGeneration: Long = 0L
-        private set
-
-    suspend fun start(): HarpMessage.DeviceInfo {
-        reset()
-        state = State.HANDSHAKING
-        currentGeneration = ++nextGeneration
-        currentSid = allocateSid()
-
-        repeat(MAX_HELLO_ATTEMPTS) { attempt ->
-            val waiter = CompletableDeferred<HarpMessage.DeviceInfo>()
-            deviceInfoWaiter = waiter
-
-            try {
-                sendFrame(
-                    HarpCodec.encode(
-                        HarpMessage.Hello(
-                            seq = HELLO_SEQUENCE,
-                            sid = currentSid,
-                            protoMajor = HarpProtocol.VERSION_MAJOR,
-                            protoMinor = HarpProtocol.VERSION_MINOR
-                        )
-                    )
-                )
-
-                val deviceInfo = withTimeout(HANDSHAKE_TIMEOUT_MS) {
-                    waiter.await()
-                }
-                deviceInfoWaiter = null
-                return deviceInfo
-            } catch (exception: TimeoutCancellationException) {
-                deviceInfoWaiter = null
-                if (attempt == MAX_HELLO_ATTEMPTS - 1) {
-                    endSession()
-                    throw HarpHandshakeException(
-                        "No DEVICE_INFO received after $MAX_HELLO_ATTEMPTS HELLO attempts"
-                    )
-                }
-            } catch (exception: HarpHandshakeException) {
-                deviceInfoWaiter = null
-                endSession()
-                throw exception
-            } catch (exception: CancellationException) {
-                deviceInfoWaiter = null
-                endSession()
-                throw exception
-            } catch (exception: IOException) {
-                deviceInfoWaiter = null
-                endSession()
-                throw exception
+    suspend fun start(generation: Long): HarpMessage.DeviceInfo = writeMutex.withLock {
+        val link = synchronized(lock) {
+            requireConnection(generation).also {
+                check(!it.handshakeStarted) { "HELLO can only start one handshake per BLE connection" }
+                it.handshakeStarted = true
             }
         }
 
-        error("Handshake did not complete")
+        repeat(MAX_HELLO_RETRIES + 1) {
+            write(link) {
+                if (link.deviceInfo.isCompleted) null
+                else HarpMessage.Hello(0, HarpProtocol.VERSION_MAJOR, HarpProtocol.VERSION_MINOR)
+            }
+            // This wait starts only after a successful Write Response to HELLO.
+            val info = withTimeoutOrNull(DEVICE_INFO_TIMEOUT_MS) { link.deviceInfo.await() }
+            if (info != null) {
+                synchronized(lock) {
+                    requireConnection(generation)
+                    link.ready = true
+                }
+                return@withLock info
+            }
+        }
+        throw HarpHandshakeException("No DEVICE_INFO after ${MAX_HELLO_RETRIES + 1} HELLO writes")
     }
 
-    suspend fun sendCommand(
-        expectedSid: Int,
-        expectedGeneration: Long = currentGeneration,
-        messageFactory: (seq: Int, sid: Int) -> HarpMessage
-    ) {
-        commandMutex.withLock {
-            check(state == State.READY) { "HARFA session is not ready" }
-            if (expectedSid != currentSid || expectedGeneration != currentGeneration) {
-                throw HarpStaleSessionException(
-                    "Command prepared for session $expectedSid/$expectedGeneration, " +
-                        "current session is $currentSid/$currentGeneration"
-                )
+    suspend fun sendCommand(generation: Long, messageFactory: (seq: Int) -> HarpMessage) {
+        writeMutex.withLock {
+            val link = synchronized(lock) { requireConnection(generation) }
+            write(link) {
+                check(link.ready) { "HARFA session is not ready" }
+                val message = messageFactory(link.nextOutgoingSequence)
+                require(message !is HarpMessage.Hello) { "HELLO is reserved for the handshake" }
+                link.nextOutgoingSequence = (link.nextOutgoingSequence + 1) and 0xFF
+                message
             }
+        }
+    }
 
-            val sequence = nextOutgoingSequence
-            nextOutgoingSequence = (nextOutgoingSequence + 1) and 0xFF
-            val message = messageFactory(sequence, currentSid)
+    private suspend fun write(link: Connection, messageFactory: () -> HarpMessage?) = supervisorScope {
+        val pending = synchronized(lock) {
+            requireConnection(link.generation)
+            val message = messageFactory() ?: return@supervisorScope
             val frame = HarpCodec.encode(message)
-
-            repeat(MAX_COMMAND_ATTEMPTS) { attempt ->
-                val waiter = CompletableDeferred<Int>()
-                pendingAck = PendingAck(
-                    sequence = sequence,
-                    typeCode = message.type.code,
-                    waiter = waiter
-                )
-
-                try {
-                    sendFrame(frame.copyOf())
-                    val status = withTimeout(COMMAND_ACK_TIMEOUT_MS) {
-                        waiter.await()
-                    }
-                    when (status) {
-                        StatusCode.OK.code -> return@withLock
-                        StatusCode.STALE_SESSION.code -> throw HarpStaleSessionException(
-                            "Instrument rejected ${message.type} from session ${message.sid}"
-                        )
-                        else -> throw HarpCommandException(
-                            "Instrument rejected ${message.type} with status=$status"
-                        )
-                    }
-                } catch (exception: TimeoutCancellationException) {
-                    if (attempt == MAX_COMMAND_ATTEMPTS - 1) {
-                        throw HarpCommandTimeoutException(
-                            "No ACK received for ${message.type}, seq=$sequence"
-                        )
-                    }
-                } finally {
-                    if (pendingAck?.waiter === waiter) {
-                        pendingAck = null
-                    }
-                }
+            // For a HELLO retry, check for DEVICE_INFO and start the write while holding the same lock.
+            async(start = CoroutineStart.UNDISPATCHED) { sendFrame(link.generation, frame) }
+                .also { link.pendingWrite = it }
+        }
+        try {
+            pending.await()
+            synchronized(lock) {
+                requireConnection(link.generation)
+                link.internalError = false
             }
+        } catch (exception: BleWriteResponseException) {
+            synchronized(lock) {
+                requireConnection(link.generation)
+                throw classifyRejection(link, exception)
+            }
+        } catch (exception: IOException) {
+            synchronized(lock) { link.closing = true }
+            throw exception
+        } finally {
+            synchronized(lock) { link.pendingWrite = null }
         }
     }
 
-    fun handleIncoming(frame: ByteArray): HarpSessionEvent {
-        return when (val result = HarpCodec.decode(frame)) {
-            is DecodeResult.Failure -> {
-                if (state == State.HANDSHAKING && result.error == StatusCode.UNSUPPORTED_VERSION) {
-                    deviceInfoWaiter?.completeExceptionally(
-                        HarpHandshakeException("Instrument uses an unsupported protocol version")
-                    )
-                }
-                HarpSessionEvent.InvalidFrame(result.error)
+    fun handleIncoming(generation: Long, frame: ByteArray): HarpSessionEvent = synchronized(lock) {
+        val version = HarpCodec.frameVersion(frame)
+        val link = connection?.takeIf { it.generation == generation }
+            ?: return HarpSessionEvent.Ignored
+        if (version != null && version != HarpProtocol.VERSION_MAJOR && link.protocolError?.version == null) {
+            return unsupportedVersion(link, version)
+        }
+        if (link.protocolError != null || link.closing) return HarpSessionEvent.Ignored
+        when (val result = HarpCodec.decode(frame)) {
+            is DecodeResult.Failure -> HarpSessionEvent.InvalidFrame(result.error)
+            is DecodeResult.Success -> handleMessage(link, result.message)
+        }
+    }
+
+    private fun handleMessage(link: Connection, message: HarpMessage): HarpSessionEvent {
+        if (message is HarpMessage.Error && message.code == StatusCode.UNSUPPORTED_VERSION.code) {
+            return unsupportedVersion(link, HarpProtocol.VERSION_MAJOR)
+        }
+        if (!link.deviceInfo.isCompleted) {
+            if (!link.handshakeStarted || message !is HarpMessage.DeviceInfo) return HarpSessionEvent.Ignored
+            link.lastIncomingSequence = message.seq
+            link.deviceInfo.complete(message)
+            return HarpSessionEvent.Message(message)
+        }
+        val expected = (requireNotNull(link.lastIncomingSequence) + 1) and 0xFF
+        link.lastIncomingSequence = message.seq
+        val gap = if (message.seq != expected) SequenceGap(expected, message.seq) else null
+        return HarpSessionEvent.Message(message, gap)
+    }
+
+    private fun unsupportedVersion(link: Connection, version: Int): HarpSessionEvent.UnsupportedVersion {
+        val error = HarpProtocolVersionException(version)
+        link.protocolError = error
+        link.deviceInfo.completeExceptionally(error)
+        return HarpSessionEvent.UnsupportedVersion(error)
+    }
+
+    private fun classifyRejection(link: Connection, error: BleWriteResponseException): IOException {
+        val attCode = error.status
+        if (AttErrors.isSecurityError(attCode)) {
+            link.closing = true
+            return BleAttSecurityException(attCode, "RX", cause = error)
+        }
+        val statusCode = when (attCode) {
+            AttErrors.INVALID_ATTRIBUTE_VALUE_LENGTH -> StatusCode.MALFORMED.code
+            else -> AttErrors.toStatusCode(attCode)
+        }
+        val previousInternalError = link.internalError
+        link.internalError = statusCode == StatusCode.INTERNAL.code
+        val action = when {
+            statusCode == StatusCode.UNSUPPORTED_VERSION.code -> {
+                return HarpProtocolVersionException(cause = error).also { link.protocolError = it }
             }
-            is DecodeResult.Success -> handleMessage(result.message)
+            statusCode == StatusCode.NOT_READY.code && !link.deviceInfo.isCompleted -> WriteRejectionAction.NEW_HANDSHAKE
+            link.internalError && previousInternalError -> WriteRejectionAction.DISCONNECT
+            statusCode == null && attCode != AttErrors.WRITE_NOT_PERMITTED -> WriteRejectionAction.DISCONNECT
+            else -> WriteRejectionAction.REJECT
+        }
+        return HarpWriteRejectedException(error, statusCode, action).also {
+            if (action == WriteRejectionAction.DISCONNECT) {
+                link.closing = true
+            }
         }
     }
 
     fun reset() {
-        deviceInfoWaiter?.cancel(CancellationException("HARFA session reset"))
-        deviceInfoWaiter = null
-        pendingAck?.waiter?.cancel(CancellationException("HARFA session reset"))
-        pendingAck = null
-        endSession()
-    }
-
-    private fun endSession() {
-        nextOutgoingSequence = 0
-        lastIncomingSequence = null
-        currentSid = SessionIds.NONE
-        state = State.IDLE
-    }
-
-    private fun allocateSid(): Int {
-        val sid = nextSid
-        nextSid = if (sid == SessionIds.MAX) SessionIds.MIN else sid + 1
-        return sid
-    }
-
-    private fun handleMessage(message: HarpMessage): HarpSessionEvent {
-        return when (state) {
-            State.IDLE -> HarpSessionEvent.StaleFrame(message, currentSid)
-            State.HANDSHAKING -> handleHandshakeMessage(message)
-            State.READY -> handleReadyMessage(message)
+        val (link, pending) = synchronized(lock) {
+            val link = connection ?: return
+            connection = null
+            link to link.pendingWrite
         }
+        val error = CancellationException("HARFA BLE connection was closed")
+        link.deviceInfo.cancel(error)
+        pending?.cancel(error)
     }
 
-    private fun handleHandshakeMessage(message: HarpMessage): HarpSessionEvent {
-        return when (message) {
-            is HarpMessage.DeviceInfo -> {
-                if (message.sid != currentSid) {
-                    return HarpSessionEvent.StaleFrame(message, currentSid)
-                }
-                val waiter = deviceInfoWaiter ?: return HarpSessionEvent.StaleFrame(message, currentSid)
-                lastIncomingSequence = message.seq
-                state = State.READY
-                nextOutgoingSequence = 1
-                waiter.complete(message)
-                HarpSessionEvent.Message(message)
-            }
-
-            is HarpMessage.Error -> {
-                if (message.sid != currentSid && message.sid != SessionIds.NONE) {
-                    return HarpSessionEvent.StaleFrame(message, currentSid)
-                }
-                deviceInfoWaiter?.completeExceptionally(
-                    HarpHandshakeException(
-                        "Instrument rejected HELLO with error ${message.code}"
-                    )
-                )
-                HarpSessionEvent.Message(message)
-            }
-
-            else -> HarpSessionEvent.StaleFrame(message, currentSid)
+    private fun requireConnection(generation: Long): Connection {
+        val link = connection
+        if (link?.generation != generation) {
+            throw HarpStaleSessionException("Command for BLE connection $generation, current is ${link?.generation}")
         }
+        link.protocolError?.let { throw it }
+        if (link.closing) throw CancellationException("HARFA BLE connection is closing")
+        return link
     }
 
-    private fun handleReadyMessage(message: HarpMessage): HarpSessionEvent {
-        if (message.sid != currentSid) {
-            return HarpSessionEvent.StaleFrame(message, currentSid)
-        }
-
-        val sequenceGap = detectIncomingSequenceGap(message.seq)
-
-        when (message) {
-            is HarpMessage.Ack -> {
-                val pending = pendingAck
-                if (pending?.sequence == message.ackSeq) {
-                    pending.waiter.complete(message.status)
-                }
-            }
-
-            is HarpMessage.Error -> {
-                if (
-                    pendingAck?.sequence == message.refSeq &&
-                    pendingAck?.typeCode == message.refType
-                ) {
-                    completePendingCommandException(
-                        "Instrument reported error ${message.code} for seq=${message.refSeq}"
-                    )
-                }
-            }
-
-            else -> Unit
-        }
-
-        return HarpSessionEvent.Message(message, sequenceGap)
-    }
-
-    private fun detectIncomingSequenceGap(sequence: Int): SequenceGap? {
-        val previousSequence = lastIncomingSequence
-        lastIncomingSequence = sequence
-
-        if (previousSequence == null) return null
-
-        val expectedSequence = (previousSequence + 1) and 0xFF
-        return if (sequence == expectedSequence) {
-            null
-        } else {
-            SequenceGap(
-                expectedSequence = expectedSequence,
-                actualSequence = sequence
-            )
-        }
-    }
-
-    private fun completePendingCommandException(message: String) {
-        val pending = pendingAck ?: return
-        pending.waiter.completeExceptionally(HarpCommandException(message))
-    }
-
-    private data class PendingAck(
-        val sequence: Int,
-        val typeCode: Int,
-        val waiter: CompletableDeferred<Int>
-    )
-
-    private enum class State {
-        IDLE,
-        HANDSHAKING,
-        READY
+    private class Connection(val generation: Long) {
+        val deviceInfo = CompletableDeferred<HarpMessage.DeviceInfo>()
+        var pendingWrite: Deferred<Unit>? = null
+        var handshakeStarted = false
+        var ready = false
+        var closing = false
+        var protocolError: HarpProtocolVersionException? = null
+        var lastIncomingSequence: Int? = null
+        var nextOutgoingSequence = 1
+        var internalError = false
     }
 
     private companion object {
-        const val HELLO_SEQUENCE = 0
-        const val MAX_HELLO_ATTEMPTS = 3
-        const val HANDSHAKE_TIMEOUT_MS = 1_000L
-        const val MAX_COMMAND_ATTEMPTS = 4
-        const val COMMAND_ACK_TIMEOUT_MS = 500L
+        const val MAX_HELLO_RETRIES = 3
+        const val DEVICE_INFO_TIMEOUT_MS = 1_000L
     }
 }
 
-internal class HarpHandshakeException(
-    message: String
-) : IOException(message)
+internal class HarpHandshakeException(message: String) : IOException(message)
 
-internal open class HarpCommandException(
-    message: String
-) : IOException(message)
+internal class HarpProtocolVersionException(
+    val version: Int? = null,
+    minor: Int? = null,
+    cause: Throwable? = null
+) : IOException(
+    "Incompatible HARFA protocol version: " + when {
+        version == null -> "unknown"
+        minor == null -> version.toString()
+        else -> "$version.$minor"
+    },
+    cause
+)
 
-internal class HarpCommandTimeoutException(
-    message: String
-) : HarpCommandException(message)
+internal enum class WriteRejectionAction { REJECT, NEW_HANDSHAKE, DISCONNECT }
 
-internal class HarpStaleSessionException(
-    message: String
-) : HarpCommandException(message)
+internal class HarpWriteRejectedException(
+    cause: BleWriteResponseException,
+    val protocolStatus: Int?,
+    val action: WriteRejectionAction
+) : IOException(
+    "RX write rejected: ATT 0x${cause.status.toString(16)}, HARFA status=$protocolStatus",
+    cause
+)
+
+internal class HarpStaleSessionException(message: String) : IOException(message)

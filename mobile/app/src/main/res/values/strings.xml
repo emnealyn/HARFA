@@ -34,6 +34,8 @@
     <string name="connection_scanning_message">Looking for nearby instruments.</string>
     <string name="connection_connecting">Connecting</string>
     <string name="connection_connecting_message">Opening a connection to the instrument.</string>
+    <string name="connection_pairing">Pairing with the harp</string>
+    <string name="connection_pairing_message">Confirm pairing if a Bluetooth prompt appears.</string>
     <string name="connection_discovering_services">Discovering services</string>
     <string name="connection_discovering_services_message">Preparing the Bluetooth connection.</string>
     <string name="connection_handshaking">Handshaking</string>
@@ -42,8 +44,16 @@
     <string name="connection_disconnecting_message">Closing the Bluetooth connection.</string>
     <string name="connection_error_message">The Bluetooth operation failed. Try again.</string>
     <string name="bluetooth_connection_failed">Could not connect to the instrument.</string>
+    <string name="bluetooth_pairing_failed">Pairing with the harp failed</string>
+    <string name="bluetooth_pairing_try_again">Connect again and confirm the Bluetooth pairing prompt.</string>
+    <string name="bluetooth_bond_lost">The saved Bluetooth pairing was lost</string>
+    <string name="bluetooth_bond_pair_again">Forget the harp in your phone’s Bluetooth settings, then pair it again in the app.</string>
+    <string name="bluetooth_encryption_failed">Could not verify an encrypted connection</string>
+    <string name="bluetooth_encryption_try_again">Reconnect to the harp to try again.</string>
     <string name="bluetooth_service_discovery_failed">Could not discover instrument services.</string>
     <string name="bluetooth_handshake_failed">The instrument handshake failed.</string>
+    <string name="bluetooth_protocol_version_mismatch">Incompatible harp protocol version</string>
+    <string name="bluetooth_protocol_update_firmware">Update the harp firmware and reconnect.</string>
     <string name="bluetooth_connection_timeout">The connection timed out.</string>
     <string name="bluetooth_scan_failed">Could not scan for instruments.</string>
     <string name="no_discovered_devices_found">No instruments found</string>

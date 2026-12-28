@@ -34,6 +34,25 @@ class ConnectionStateMachineTest {
     }
 
     @Test
+    fun pairingIsAnOperationAndCanContinueToDiscoveryOrReportFailure() {
+        val machine = ConnectionStateMachine()
+        machine.startConnecting()
+        machine.transitionTo(ConnectionState.PAIRING)
+        assertTrue(machine.state.isOperationInProgress)
+        assertIllegalState { machine.transitionTo(ConnectionState.HANDSHAKING) }
+        machine.transitionTo(ConnectionState.DISCOVERING_SERVICES)
+
+        machine.completeDisconnect()
+        machine.startConnecting()
+        machine.transitionTo(ConnectionState.PAIRING)
+        val error = ConnectionError(ConnectionErrorCode.PAIRING_FAILED)
+        machine.fail(error)
+        assertEquals(ConnectionState.ERROR(error), machine.state)
+        machine.startConnecting()
+        assertEquals(ConnectionState.CONNECTING, machine.state)
+    }
+
+    @Test
     fun reportsErrorAndAllowsAConnectionRetry() {
         val machine = ConnectionStateMachine()
         val error = ConnectionError(

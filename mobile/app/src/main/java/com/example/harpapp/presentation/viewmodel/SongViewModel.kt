@@ -245,6 +245,7 @@ class SongViewModel(
                             }
                         ConnectionState.SCANNING,
                         ConnectionState.CONNECTING,
+                        ConnectionState.PAIRING,
                         ConnectionState.DISCOVERING_SERVICES,
                         ConnectionState.HANDSHAKING -> current
                         ConnectionState.BLUETOOTH_DISABLED,
