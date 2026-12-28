@@ -21,6 +21,7 @@ import com.example.harpapp.domain.model.isOperationInProgress
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.HarpProtocol
 import com.example.harpapp.protocol.v3.LessonPauseCode
+import com.example.harpapp.protocol.v3.MessageType
 import com.example.harpapp.protocol.v3.NotificationIssue
 import com.example.harpapp.protocol.v3.StateRequestFlags
 import com.example.harpapp.protocol.v3.StatusCode
@@ -513,7 +514,13 @@ class BluetoothInstrumentRepository internal constructor(
             } catch (exception: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw exception
             } catch (exception: Exception) {
-                diagnostics.record(Event.STATE_REQUEST_FAILED, Stage.COMMAND, failureState(exception), cause = exception)
+                diagnostics.record(
+                    Event.STATE_REQUEST_FAILED,
+                    Stage.COMMAND,
+                    failure = exception.takeUnless { it is HarpWriteRejectedException }?.let(::failureState),
+                    cause = exception,
+                    messageType = MessageType.STATE_REQUEST
+                )
             } finally {
                 synchronized(connectionLock) {
                     if (_currentSession.value == sessionId) {

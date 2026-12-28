@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -286,6 +287,27 @@ class BluetoothInstrumentRepositorySecurityTest {
 
         val request = withTimeout(5_000) { transport.writeEvents.first { it.second is HarpMessage.StateRequest } }
         assertEquals(generation to HarpMessage.StateRequest(1, StateRequestFlags.CONFIG or StateRequestFlags.BATTERY), request)
+    }
+
+    @Test
+    fun rejectedStateRequestLogsItsProtocolStatusInsteadOfAHandshakeFailure() = runBlocking {
+        repository.connect(device)
+        val generation = checkNotNull(repository.currentSession.value).value
+        transport.onWrite = { _, message ->
+            if (message is HarpMessage.StateRequest) {
+                throw BleWriteResponseException(AttErrors.fromStatus(StatusCode.INVALID_ARGUMENT))
+            }
+        }
+        transport.notify(generation, HarpMessage.StringEvent(2, 0, 48, 10))
+
+        withTimeout(5_000) {
+            while (logs.none { it.startsWith("event=ble_state_request_failed ") }) yield()
+        }
+
+        assertEquals(
+            "event=ble_state_request_failed stage=command status=132 message_type=state_request protocol_status=invalid_argument",
+            logs.single { it.startsWith("event=ble_state_request_failed ") }
+        )
     }
 
     @Test
