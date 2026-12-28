@@ -98,7 +98,26 @@ class BluetoothInstrumentRepositorySecurityTest {
     }
 
     @Test
-    fun repeatedSecurityErrorBeforeAConfirmedCommandEndsRecoveryWithEncryptionError() = runBlocking {
+    fun repeatedSecurityErrorAfterStoredBondBeforeAConfirmedCommandReportsBondLost() = runBlocking {
+        repository.connect(device)
+        val original = checkNotNull(repository.currentSession.value)
+        transport.onWrite = { _, message ->
+            if (message is HarpMessage.LessonStep) throw BleWriteResponseException(AttErrors.INSUFFICIENT_ENCRYPTION)
+        }
+        rejectLessonStep(original)
+        val recovered = awaitNewSession(original)
+
+        rejectLessonStep(recovered)
+
+        assertEquals(ConnectionErrorCode.BOND_LOST, awaitConnectionError())
+        assertEquals(listOf(1L, 2L), transport.opened.toList())
+        assertEquals(listOf(1L, 2L), transport.closed.toList())
+        assertNull(repository.currentSession.value)
+    }
+
+    @Test
+    fun repeatedSecurityErrorAfterFreshPairingKeepsEncryptionError() = runBlocking {
+        transport.pairOnFirstConnect = true
         repository.connect(device)
         val original = checkNotNull(repository.currentSession.value)
         transport.onWrite = { _, message ->
@@ -132,7 +151,18 @@ class BluetoothInstrumentRepositorySecurityTest {
     }
 
     @Test
-    fun repeatedCccdSecurityErrorEndsRecoveryWithEncryptionError() = runBlocking {
+    fun repeatedCccdSecurityErrorAfterStoredBondReportsBondLost() = runBlocking {
+        transport.onConnect = { throw BleAttSecurityException(AttErrors.INSUFFICIENT_AUTHENTICATION, "CCCD") }
+        repository.connect(device)
+
+        assertEquals(ConnectionErrorCode.BOND_LOST, awaitConnectionError())
+        assertEquals(listOf(1L, 2L), transport.opened.toList())
+        assertTrue(transport.writes.isEmpty())
+    }
+
+    @Test
+    fun repeatedCccdSecurityErrorAfterFreshPairingKeepsEncryptionError() = runBlocking {
+        transport.pairOnFirstConnect = true
         transport.onConnect = { throw BleAttSecurityException(AttErrors.INSUFFICIENT_AUTHENTICATION, "CCCD") }
         repository.connect(device)
 
@@ -234,6 +264,7 @@ class BluetoothInstrumentRepositorySecurityTest {
         val opened = CopyOnWriteArrayList<Long>()
         val closed = CopyOnWriteArrayList<Long>()
         val writes = CopyOnWriteArrayList<Pair<Long, HarpMessage>>()
+        @Volatile var pairOnFirstConnect = false
         @Volatile var onConnect: suspend (Int) -> Unit = {}
         @Volatile var onWrite: (Long, HarpMessage) -> Unit = { _, _ -> }
         @Volatile private var generation: Long? = null
@@ -241,6 +272,9 @@ class BluetoothInstrumentRepositorySecurityTest {
         override suspend fun connect(device: InstrumentDevice, generation: Long, onStage: (TransportConnectionStage) -> Unit) {
             this.generation = generation
             opened += generation
+            if (pairOnFirstConnect && opened.size == 1) {
+                onStage(TransportConnectionStage.PAIRING)
+            }
             onStage(TransportConnectionStage.DISCOVERING_SERVICES)
             onConnect(opened.size)
             onStage(TransportConnectionStage.READY_FOR_HANDSHAKE)

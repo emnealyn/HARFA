@@ -33,7 +33,7 @@ internal class BleServiceDiscoveryException(
 
 internal class BlePairingException(message: String) : IOException(message)
 
-internal class BleBondLostException(message: String) : IOException(message)
+internal class BleBondLostException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 internal class BleLinkEncryptionException(message: String) : IOException(message)
 
