@@ -68,6 +68,8 @@ class BluetoothInstrumentRepository internal constructor(
     private var activeDevice: InstrumentDevice? = null
     private var connectionAttempt = 0
     private var securityRecoveryAttempted = false
+    private var pairingStartedForCurrentConnection = false
+    private var securityRecoveryStartedFromStoredBond = false
     private var stateRecoveryRequested = false
     private var stateRecoveryJob: Job? = null
 
@@ -152,7 +154,7 @@ class BluetoothInstrumentRepository internal constructor(
         awaitPreviousOperation("connecting", cancelScanning = true)
         runExclusive("connecting") {
             val generation = synchronized(connectionLock) {
-                securityRecoveryAttempted = false
+                resetSecurityRecovery()
                 connectionAttempt = 0
                 openConnection(device)
             }
@@ -171,8 +173,7 @@ class BluetoothInstrumentRepository internal constructor(
                 } catch (exception: BleAttSecurityException) {
                     generation = synchronized(connectionLock) {
                         requireCurrentConnection(generation)
-                        if (securityRecoveryAttempted) throw exception
-                        securityRecoveryAttempted = true
+                        terminalSecurityFailure(exception)?.let { throw it }
                         reopenConnection(device, exception, connectionStage())
                     }
                 } catch (exception: HarpWriteRejectedException) {
@@ -216,6 +217,7 @@ class BluetoothInstrumentRepository internal constructor(
     private fun openConnection(device: InstrumentDevice): Long {
         stateMachine.startConnecting()
         val generation = session.openConnection()
+        pairingStartedForCurrentConnection = false
         activeDevice = device
         connectionAttempt++
         diagnostics.record(Event.CONNECTING, Stage.CONNECT, attempt = connectionAttempt)
@@ -266,7 +268,7 @@ class BluetoothInstrumentRepository internal constructor(
                     command.toHarpMessage(sequence)
                 }
                 synchronized(connectionLock) {
-                    if (_currentSession.value == session) securityRecoveryAttempted = false
+                    if (_currentSession.value == session) resetSecurityRecovery()
                 }
             } catch (exception: BleAttSecurityException) {
                 recoverSecurityForCommand(session, exception)
@@ -293,12 +295,12 @@ class BluetoothInstrumentRepository internal constructor(
     private fun recoverSecurityForCommand(sessionId: SessionId, error: BleAttSecurityException) {
         synchronized(connectionLock) {
             if (session.currentGeneration != sessionId.value) return
-            if (securityRecoveryAttempted) {
-                fail(failureState(error), error, stage = Stage.COMMAND)
+            val terminalFailure = terminalSecurityFailure(error)
+            if (terminalFailure != null) {
+                fail(failureState(terminalFailure), terminalFailure, stage = Stage.COMMAND)
                 return
             }
             val device = checkNotNull(activeDevice)
-            securityRecoveryAttempted = true
             val generation = reopenConnection(device, error, Stage.COMMAND)
 
             // The rejected command still fails. The repository owns recovery independently of its caller.
@@ -557,10 +559,12 @@ class BluetoothInstrumentRepository internal constructor(
     private fun handleTransportStage(stage: TransportConnectionStage) {
         when (stage) {
             TransportConnectionStage.CONNECTING -> Unit
-            TransportConnectionStage.PAIRING ->
+            TransportConnectionStage.PAIRING -> {
+                pairingStartedForCurrentConnection = true
                 if (stateMachine.state == ConnectionState.CONNECTING) {
                     transitionTo(ConnectionState.PAIRING)
                 }
+            }
             TransportConnectionStage.DISCOVERING_SERVICES ->
                 if (stateMachine.state == ConnectionState.CONNECTING || stateMachine.state == ConnectionState.PAIRING) {
                     transitionTo(ConnectionState.DISCOVERING_SERVICES)
@@ -596,6 +600,27 @@ class BluetoothInstrumentRepository internal constructor(
         is BleBondLostException -> ConnectionErrorCode.BOND_LOST
         is BleLinkEncryptionException, is BleAttSecurityException -> ConnectionErrorCode.ENCRYPTION_FAILED
         else -> null
+    }
+
+    private fun terminalSecurityFailure(error: BleAttSecurityException): IOException? {
+        if (!securityRecoveryAttempted) {
+            securityRecoveryAttempted = true
+            securityRecoveryStartedFromStoredBond = !pairingStartedForCurrentConnection
+            return null
+        }
+        return if (securityRecoveryStartedFromStoredBond) {
+            BleBondLostException(
+                "HARFA rejected the restored secure connection; the saved Bluetooth bond is no longer valid",
+                error
+            )
+        } else {
+            error
+        }
+    }
+
+    private fun resetSecurityRecovery() {
+        securityRecoveryAttempted = false
+        securityRecoveryStartedFromStoredBond = false
     }
 
     private fun clearConnectionData() {

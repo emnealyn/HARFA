@@ -37,7 +37,7 @@ internal class BleGattConnectionException(val status: Int, newState: Int) :
 
 internal class BlePairingException(message: String) : IOException(message)
 
-internal class BleBondLostException(message: String) : IOException(message)
+internal class BleBondLostException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 internal class BleLinkEncryptionException(message: String) : IOException(message)
 
