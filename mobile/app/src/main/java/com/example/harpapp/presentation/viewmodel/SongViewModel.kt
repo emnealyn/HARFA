@@ -6,10 +6,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.harpapp.device.bluetooth.BleDiagnostics
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
+import com.example.harpapp.domain.model.AudioPlaybackError
 import com.example.harpapp.domain.model.CatalogIssue
+import com.example.harpapp.domain.model.CatalogErrorCode
+import com.example.harpapp.domain.model.CatalogLoadException
 import com.example.harpapp.domain.model.ConnectionState
+import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
 import com.example.harpapp.domain.model.Lesson
 import com.example.harpapp.domain.model.LessonAttempt
@@ -23,6 +28,7 @@ import com.example.harpapp.domain.model.StepOutcome
 import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
 import com.example.harpapp.domain.repository.AudioPlayer
+import com.example.harpapp.domain.repository.InstrumentRepository
 import com.example.harpapp.domain.usecase.AnalyzeTuningUseCase
 import com.example.harpapp.domain.usecase.DeleteSongProgressUseCase
 import com.example.harpapp.domain.usecase.GetSongProgressUseCase
@@ -31,6 +37,7 @@ import com.example.harpapp.domain.usecase.GetSongUseCase
 import com.example.harpapp.domain.usecase.InstrumentLessonController
 import com.example.harpapp.domain.usecase.LessonAttemptClock
 import com.example.harpapp.domain.usecase.LessonAttemptTracker
+import com.example.harpapp.domain.usecase.LessonCommandFailure
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
 import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
 import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
@@ -38,7 +45,8 @@ import com.example.harpapp.domain.usecase.SystemLessonAttemptClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 sealed interface SongUiState {
@@ -53,6 +61,8 @@ data class StepTuningHint(
     val analysis: TuningAnalysis
 )
 
+enum class LessonPauseError { COMMAND, INSTRUMENT }
+
 class SongViewModel(
     private val getSongUseCase: GetSongUseCase,
     private val prepareLessonUseCase: PrepareLessonUseCase,
@@ -60,27 +70,21 @@ class SongViewModel(
     private val deleteSongProgressUseCase: DeleteSongProgressUseCase,
     private val saveSongProgressUseCase: SaveSongProgressUseCase,
     private val audioPlayer: AudioPlayer,
-    private val noteEvents: Flow<NoteEvent>,
-    private val connectionState: Flow<ConnectionState>,
-    lessonControllerFactory: InstrumentLessonController.Factory,
-    private val instrumentState: Flow<InstrumentState>,
-    private val configurationKnown: Flow<Boolean>,
+    private val instrumentRepository: InstrumentRepository,
     private val getSongTuningUseCase: GetSongTuningUseCase,
     private val analyzeTuningUseCase: AnalyzeTuningUseCase,
     private val saveLessonAttemptUseCase: SaveLessonAttemptUseCase,
     lessonAttemptClock: LessonAttemptClock = SystemLessonAttemptClock,
-    private val logError: (String, Throwable) -> Unit = { message, error ->
-        Log.e(TAG, message, error)
-    }
+    private val logDataFailure: (String) -> Unit = { Log.e(TAG, it) },
+    private val logLessonCommandFailure: (LessonCommandFailure) -> Unit = BleDiagnostics()::recordLessonCommandFailure
 ) : ViewModel() {
 
     private val _uiState = mutableStateOf<SongUiState>(SongUiState.Loading)
     val uiState: State<SongUiState> = _uiState
 
     private val lessonController =
-        lessonControllerFactory.create(viewModelScope) { error ->
-            Log.e(TAG, "Nie udało się wysłać komendy lekcji do harfy", error)
-        }
+        InstrumentLessonController.Factory(instrumentRepository)
+            .create(viewModelScope, ::handleLessonCommandFailure)
     val song: State<Song?> = derivedStateOf {
         (_uiState.value as? SongUiState.Ready)?.song
     }
@@ -97,8 +101,8 @@ class SongViewModel(
     val isPreparingAudio: State<Boolean> = derivedStateOf {
         _audioPlaybackState.value is AudioPlaybackState.Preparing
     }
-    val audioPlaybackError: State<Throwable?> = derivedStateOf {
-        (_audioPlaybackState.value as? AudioPlaybackState.Error)?.cause
+    val audioPlaybackError: State<AudioPlaybackError?> = derivedStateOf {
+        (_audioPlaybackState.value as? AudioPlaybackState.Error)?.reason
     }
 
     private val _progress = mutableStateOf<LessonProgress?>(null)
@@ -114,7 +118,13 @@ class SongViewModel(
     val lessonIssues: State<List<CatalogIssue>> = _lessonIssues
 
     private val _pausedByUser = mutableStateOf(false)
+    private val _lessonPauseError = mutableStateOf<LessonPauseError?>(null)
     private var connectionPausedSongId: String? = null
+    private val _lessonFeedbackErrors = Channel<Unit>(Channel.CONFLATED)
+    val lessonFeedbackErrors = _lessonFeedbackErrors.receiveAsFlow()
+    private val _lessonWriteErrors = Channel<LessonWriteNotice>(Channel.BUFFERED)
+    val lessonWriteErrors = _lessonWriteErrors.receiveAsFlow()
+    private val lessonWrites = LessonWrites(viewModelScope, logDataFailure) { _lessonWriteErrors.trySend(it) }
 
     private var lastConnectionState: ConnectionState = ConnectionState.DISCONNECTED
 
@@ -126,13 +136,18 @@ class SongViewModel(
         derivedStateOf { _progress.value?.status == LessonStatus.PAUSED }
 
     val isPausedByConnection: State<Boolean> = derivedStateOf {
-        _progress.value?.status == LessonStatus.PAUSED && !_pausedByUser.value
+        _progress.value?.status == LessonStatus.PAUSED &&
+            !_pausedByUser.value && _lessonPauseError.value == null
+    }
+
+    val lessonPauseError: State<LessonPauseError?> = derivedStateOf {
+        _lessonPauseError.value.takeIf { _progress.value?.status == LessonStatus.PAUSED }
     }
 
     val canToggleLessonPause: State<Boolean> = derivedStateOf {
         when (_progress.value?.status) {
             LessonStatus.IN_PROGRESS -> true
-            LessonStatus.PAUSED -> _pausedByUser.value
+            LessonStatus.PAUSED -> if (_lessonPauseError.value != null) _isConnected.value else _pausedByUser.value
             LessonStatus.COMPLETED, null -> false
         }
     }
@@ -148,11 +163,12 @@ class SongViewModel(
     private val _configurationKnown = mutableStateOf(false)
     private val _suggestedTuning = mutableStateOf<Tuning?>(null)
     val songTuning: State<Tuning?> = _suggestedTuning
+    private val _tuningCatalogError = mutableStateOf<CatalogErrorCode?>(null)
+    val tuningCatalogError: State<CatalogErrorCode?> = _tuningCatalogError
     private val _pendingStart = mutableStateOf<PendingStart?>(null)
     private val lessonAttemptTracker = LessonAttemptTracker(lessonAttemptClock)
     private var loadJob: Job? = null
-    private var progressSaveJob: Job? = null
-    private var attemptSaveJob: Job? = null
+    private var tuningRetryJob: Job? = null
     private var sessionTransitionJob: Job? = null
     private var sessionSubscriptionsJob: Job? = null
     private var activeSongId: String? = null
@@ -215,30 +231,27 @@ class SongViewModel(
                 }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
-                instrumentState.collect { _instrumentState.value = it }
+                instrumentRepository.instrumentState.collect { _instrumentState.value = it }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
-                configurationKnown.collect { _configurationKnown.value = it }
+                instrumentRepository.configurationKnown.collect { _configurationKnown.value = it }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
-                noteEvents.collect { event ->
-                    val current = _progress.value ?: return@collect
-                    val update = current.onNoteEvent(event)
-                    updateProgress(update.progress)
-                    if (update.outcome != StepOutcome.IGNORED) {
-                        recordAttemptProgress(update.progress)
+                instrumentRepository.lessonInputs.collect { input ->
+                    when (input) {
+                        is NoteEvent -> handleNoteEvent(input)
+                        is InstrumentEvent.HardwareFault -> handleHardwareFault(input)
                     }
-                    lessonController.onUpdate(update)
                 }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
-                connectionState.collect { state ->
+                instrumentRepository.connectionState.collect { state ->
                     lastConnectionState = state
                     _isConnected.value = state == ConnectionState.CONNECTED
                     val current = _progress.value ?: return@collect
                     val newProgress = when (state) {
                         ConnectionState.CONNECTED ->
-                            if (_pausedByUser.value || connectionPausedSongId != null) current
+                            if (_pausedByUser.value || _lessonPauseError.value != null || connectionPausedSongId != null) current
                             else {
                                 stopReferenceTrack()
                                 current.resume().also { lessonController.resume(it) }
@@ -277,10 +290,47 @@ class SongViewModel(
         newProgress?.let(::persistProgress)
     }
 
+    private fun handleLessonCommandFailure(failure: LessonCommandFailure) {
+        logLessonCommandFailure(failure)
+        val current = _progress.value
+        if (!failure.blocksLesson || current?.isCompleted == true) {
+            _lessonFeedbackErrors.trySend(Unit)
+            return
+        }
+        if (current == null || lastConnectionState != ConnectionState.CONNECTED) return
+        if (_lessonPauseError.value == LessonPauseError.INSTRUMENT) return
+
+        pauseForLessonError(current, LessonPauseError.COMMAND)
+    }
+
+    private fun handleNoteEvent(event: NoteEvent) {
+        val current = _progress.value ?: return
+        val update = current.onNoteEvent(event)
+        if (update.outcome == StepOutcome.IGNORED) return
+        updateProgress(update.progress)
+        recordAttemptProgress(update.progress)
+        lessonController.onUpdate(update)
+    }
+
+    private fun handleHardwareFault(event: InstrumentEvent.HardwareFault) {
+        val current = _progress.value ?: return
+        if (instrumentRepository.currentSession.value != event.session || current.isCompleted) return
+        if (_lessonPauseError.value == LessonPauseError.INSTRUMENT) return
+
+        pauseForLessonError(current, LessonPauseError.INSTRUMENT)
+        lessonController.pause()
+    }
+
+    private fun pauseForLessonError(current: LessonProgress, error: LessonPauseError) {
+        _lessonPauseError.value = error
+        val paused = current.pause()
+        updateProgress(paused)
+        recordAttemptProgress(paused)
+    }
+
     private fun persistProgress(progress: LessonProgress) {
-        progressSaveJob?.cancel()
-        progressSaveJob = viewModelScope.launch {
-            saveSongProgressUseCase.invoke(progress)
+        lessonWrites.enqueue(LessonWriteOperation.SAVE_PROGRESS, progress.lesson.songId) {
+            saveSongProgressUseCase(progress)
         }
     }
 
@@ -295,16 +345,14 @@ class SongViewModel(
     }
 
     private fun persistLessonAttempt(attempt: LessonAttempt) {
-        val previousSaveJob = attemptSaveJob
-        attemptSaveJob = viewModelScope.launch {
-            previousSaveJob?.join()
-            try {
-                saveLessonAttemptUseCase(attempt)
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                logError("Nie udało się zapisać próby lekcji ${attempt.id}", exception)
-            }
+        lessonWrites.enqueue(LessonWriteOperation.SAVE_ATTEMPT, attempt.id) {
+            saveLessonAttemptUseCase(attempt)
+        }
+    }
+
+    private fun deleteProgress(songId: String) {
+        lessonWrites.enqueue(LessonWriteOperation.DELETE_PROGRESS, songId) {
+            deleteSongProgressUseCase(songId)
         }
     }
 
@@ -334,11 +382,11 @@ class SongViewModel(
         sessionTransitionJob?.cancel()
         stopSessionSubscriptions()
         loadJob?.cancel()
+        tuningRetryJob?.cancel()
         loadJob = null
         val current = _progress.value
         if (current != null && !current.isCompleted) {
-            val pausedByConnection =
-                current.status == LessonStatus.PAUSED && !_pausedByUser.value
+            val pausedByConnection = isPausedByConnection.value
             connectionPausedSongId = if (pausedByConnection) current.lesson.songId else null
             _pausedByUser.value = !pausedByConnection
             val paused = current.pause()
@@ -372,11 +420,17 @@ class SongViewModel(
     private fun loadSong(songId: String, forceReload: Boolean) {
         if (!forceReload && (uiState.value as? SongUiState.Ready)?.song?.id == songId) return
 
+        val inMemoryProgress = _progress.value?.takeIf {
+            _activeLearningSongId.value == songId && it.lesson.songId == songId
+        }
+        val pauseError = _lessonPauseError.value.takeIf { inMemoryProgress != null }
         loadJob?.cancel()
+        tuningRetryJob?.cancel()
         _uiState.value = SongUiState.Loading
         audioPlayer.release()
         clearLessonState()
         _suggestedTuning.value = null
+        _tuningCatalogError.value = null
 
         loadJob = viewModelScope.launch {
             try {
@@ -386,10 +440,9 @@ class SongViewModel(
                     return@launch
                 }
 
-                val suggestedTuning = getSongTuningUseCase(song)
-                _suggestedTuning.value = suggestedTuning
+                loadSongTuning(song)
 
-                val savedProgress = getSongProgressUseCase.invoke(songId)
+                val savedProgress = inMemoryProgress ?: getSongProgressUseCase(songId)
                 if (
                     savedProgress != null &&
                     !savedProgress.isCompleted &&
@@ -401,7 +454,8 @@ class SongViewModel(
                     _resumableProgress.value = paused
                     _progress.value = paused
                     _pausedByUser.value = !pausedByConnection
-                    _showResumeChoices.value = !pausedByConnection
+                    _lessonPauseError.value = pauseError
+                    _showResumeChoices.value = !pausedByConnection && pauseError == null
                     if (pausedByConnection && lastConnectionState == ConnectionState.CONNECTED) {
                         resumeAfterReconnect(paused)
                     }
@@ -412,8 +466,25 @@ class SongViewModel(
                 throw exception
             } catch (exception: Exception) {
                 _uiState.value = SongUiState.Error(exception)
-                logError("Nie udało się załadować utworu $songId", exception)
+                logDataFailure("event=song_load_failed reason=${exception.safeDataReason()}")
             }
+        }
+    }
+
+    fun retryTuningCatalog() {
+        val song = currentSong ?: return
+        if (tuningRetryJob?.isActive == true) return
+        tuningRetryJob = viewModelScope.launch { loadSongTuning(song) }
+    }
+
+    private suspend fun loadSongTuning(song: Song) {
+        try {
+            val tuning = getSongTuningUseCase(song)
+            _suggestedTuning.value = tuning
+            _tuningCatalogError.value = null
+        } catch (failure: CatalogLoadException) {
+            _suggestedTuning.value = null
+            _tuningCatalogError.value = failure.code
         }
     }
 
@@ -491,10 +562,7 @@ class SongViewModel(
         if (previousActiveSongId != null && previousActiveSongId != lesson.songId) {
             lessonController.end()
             _activeLearningSongId.value = null
-            viewModelScope.launch {
-                progressSaveJob?.join()
-                deleteSongProgressUseCase(previousActiveSongId)
-            }
+            deleteProgress(previousActiveSongId)
         }
 
         stopReferenceTrack()
@@ -507,6 +575,7 @@ class SongViewModel(
         _resumableProgress.value = null
         _showResumeChoices.value = false
         _pausedByUser.value = false
+        _lessonPauseError.value = null
         connectionPausedSongId = null
         _activeLearningSongId.value = lesson.songId
         val progress = restored?.resume() ?: LessonProgress.start(lesson)
@@ -556,10 +625,7 @@ class SongViewModel(
         lessonController.end()
         _activeLearningSongId.value = null
         clearLessonState()
-        viewModelScope.launch {
-            progressSaveJob?.join()
-            deleteSongProgressUseCase(songId)
-        }
+        deleteProgress(songId)
     }
 
     fun toggleLessonPause() {
@@ -574,14 +640,24 @@ class SongViewModel(
                 lessonController.pause()
             }
             LessonStatus.PAUSED -> {
-                if (!_pausedByUser.value) return
+                val pauseError = _lessonPauseError.value
+                if (pauseError != null) {
+                    if (!_isConnected.value) return
+                    _lessonPauseError.value = null
+                } else if (!_pausedByUser.value) {
+                    return
+                }
                 _pausedByUser.value = false
                 stopReferenceTrack()
                 if (lastConnectionState == ConnectionState.CONNECTED) {
                     val resumed = current.resume()
                     updateProgress(resumed)
                     recordAttemptProgress(resumed)
-                    lessonController.resume(resumed)
+                    if (pauseError == LessonPauseError.INSTRUMENT) {
+                        lessonController.start(resumed)
+                    } else {
+                        lessonController.resume(resumed)
+                    }
                 }
             }
             LessonStatus.COMPLETED -> Unit
@@ -608,6 +684,7 @@ class SongViewModel(
     private fun clearLessonState(clearResumable: Boolean = true) {
         _progress.value = null
         _pausedByUser.value = false
+        _lessonPauseError.value = null
         _lessonIssues.value = emptyList()
         _pendingStart.value = null
         _showResumeChoices.value = false
@@ -629,8 +706,9 @@ class SongViewModel(
     }
 
     fun togglePlayPause() {
-        val fileName = currentSong?.midiFilePath ?: return
-        audioPlayer.toggle(fileName) {}
+        val song = currentSong ?: return
+        val assetPath = song.midiFilePath?.takeIf { it.isNotBlank() } ?: return
+        audioPlayer.toggle(song.id, assetPath) {}
     }
 
     fun seekTo(positionMs: Long): Boolean = audioPlayer.seekTo(positionMs)
@@ -642,6 +720,6 @@ class SongViewModel(
     }
 
     private companion object {
-        const val TAG = "SongViewModel"
+        const val TAG = "HarfaLesson"
     }
 }

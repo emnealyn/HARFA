@@ -43,5 +43,4 @@ fun ScalesGuideContent(tunings: List<Tuning>) {
             stringResource(R.string.key_info_relative_examples)
         )
     )
-    TuningCatalogSection(tunings)
 }

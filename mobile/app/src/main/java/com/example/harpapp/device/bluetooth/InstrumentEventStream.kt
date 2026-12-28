@@ -1,16 +1,13 @@
 package com.example.harpapp.device.bluetooth
 
+import com.example.harpapp.device.LessonInputStream
 import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
-import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.domain.model.BatteryStatus
 import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -20,11 +17,11 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 internal class InstrumentEventStream {
 
-    private val _noteEvents = MutableSharedFlow<NoteEvent>(
+    private val lesson = LessonInputStream(
         extraBufferCapacity = EVENT_BUFFER_SIZE,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
-    val noteEvents: SharedFlow<NoteEvent> = _noteEvents.asSharedFlow()
+    val lessonInputs = lesson.inputs
 
     private val _instrumentState = MutableStateFlow(InstrumentState.DEFAULT)
     val instrumentState: StateFlow<InstrumentState> = _instrumentState.asStateFlow()
@@ -35,13 +32,18 @@ internal class InstrumentEventStream {
     private val _batteryStatus = MutableStateFlow<BatteryStatus?>(null)
     val batteryStatus: StateFlow<BatteryStatus?> = _batteryStatus.asStateFlow()
 
+    fun acceptNote(message: HarpMessage.StringEvent): Boolean =
+        message.toNoteEvent()?.let(lesson::tryEmit) ?: false
+
+    fun acceptHardwareFault(event: InstrumentEvent.HardwareFault) {
+        lesson.tryEmit(event)
+    }
+
     /**
-     * Przyjmuje wiadomość od harfy. Zwraca zdarzenie domenowe ([NoteEvent],
-     * [InstrumentEvent.ConfigurationUpdated] albo [InstrumentEvent.BatteryUpdated]) albo `null`,
+     * Przyjmuje wiadomość stanu harfy. Zwraca zdarzenie domenowe albo `null`,
      * gdy wiadomość nie ma odpowiednika w modelu domenowym lub ma niepoprawne wartości.
      */
     fun accept(message: HarpMessage): InstrumentEvent? = when (message) {
-        is HarpMessage.StringEvent -> message.toNoteEvent()?.also { _noteEvents.tryEmit(it) }
         is HarpMessage.ConfigState -> message.toInstrumentState()?.let { state ->
             _instrumentState.value = state
             _configurationKnown.value = true

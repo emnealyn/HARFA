@@ -13,11 +13,14 @@ import com.example.harpapp.domain.model.BatteryPowerState
 import com.example.harpapp.domain.model.BatteryStatus
 import com.example.harpapp.protocol.v3.BatteryFlags
 import com.example.harpapp.protocol.v3.BatteryPercent
+import com.example.harpapp.protocol.v3.MIDI_NOTE_RANGE
+import com.example.harpapp.protocol.v3.notificationIssue
 
 // Odwzorowanie ramek protokołu na model domenowy (docs/domain-model.md §7).
 // Niepoprawne wartości dają null zamiast wyjątku.
 
 fun HarpMessage.StringEvent.toNoteEvent(): NoteEvent? {
+    if (notificationIssue() != null) return null
     val id = StringId.of(stringId) ?: return null
     return NoteEvent(stringId = id, midi = midi, timestampMs = tMs)
 }
@@ -29,21 +32,19 @@ fun instrumentCapabilitiesOf(caps: Int): InstrumentCapabilities = InstrumentCapa
 )
 
 fun HarpMessage.ConfigState.toInstrumentState(): InstrumentState? {
-    if (lever.size != NoteName.entries.size) return null
+    if (notificationIssue() != null) return null
     val shift = OctaveShift.fromOffset(octaveShift) ?: return null
 
     val levers = NoteName.entries.associateWith { name ->
         Accidental.fromOffset(lever[name.step]) ?: return null
     }
-    return InstrumentState(levers = levers, octaveShift = shift, baseOctave = baseOctave)
+    val state = InstrumentState(levers = levers, octaveShift = shift, baseOctave = baseOctave)
+    return state.takeIf { StringId.ALL.all { id -> state.effectiveMidi(id) in MIDI_NOTE_RANGE } }
 }
 
 fun HarpMessage.BatteryState.toBatteryStatus(): BatteryStatus? {
-    val knownPercent = when (percent) {
-        BatteryPercent.UNKNOWN -> null
-        in 0..100 -> percent
-        else -> return null
-    }
+    if (notificationIssue() != null) return null
+    val knownPercent = percent.takeUnless { it == BatteryPercent.UNKNOWN }
     val powerState = when {
         flags and BatteryFlags.CHARGING != 0 -> BatteryPowerState.CHARGING
         flags and BatteryFlags.EXTERNAL_POWER != 0 -> BatteryPowerState.EXTERNAL_POWER

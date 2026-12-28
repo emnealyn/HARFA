@@ -15,10 +15,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.example.harpapp.device.bluetooth.BleDiagnostics.Event
+import com.example.harpapp.device.bluetooth.BleDiagnostics.Stage
+import com.example.harpapp.domain.model.ConnectionState
 import com.example.harpapp.domain.model.InstrumentDevice
 import com.example.harpapp.protocol.v3.HarpProtocol
 import kotlinx.coroutines.CancellationException
@@ -37,6 +39,7 @@ internal class BleGattInstrumentTransport(
 
     private val appContext = context.applicationContext
     private val bluetoothManager = appContext.getSystemService(BluetoothManager::class.java)
+    private val diagnostics = BleDiagnostics()
 
     private val _events = MutableSharedFlow<TransportEvent>(
         extraBufferCapacity = 16,
@@ -206,8 +209,8 @@ internal class BleGattInstrumentTransport(
             ) {
                 gatt?.disconnect()
             }
-        } catch (exception: SecurityException) {
-            Log.w(TAG, "Could not disconnect BLE GATT after permission loss", exception)
+        } catch (_: SecurityException) {
+            diagnostics.record(Event.GATT_DISCONNECT_FAILED, Stage.DISCONNECT, ConnectionState.PERMISSION_REQUIRED)
         }
         closeGattHandle(gatt)
 
@@ -282,7 +285,8 @@ internal class BleGattInstrumentTransport(
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 failConnection(
                     BleServiceDiscoveryException(
-                        "GATT service discovery failed: status=$status"
+                        "GATT service discovery failed: status=$status",
+                        status
                     ),
                     gatt
                 )
@@ -454,7 +458,7 @@ internal class BleGattInstrumentTransport(
             if (gatt !== bluetoothGatt) return
             BluetoothPermissions.requireConnectPermission(appContext)
             if (!gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)) {
-                Log.w(TAG, "Could not request high BLE connection priority")
+                diagnostics.record(Event.CONNECTION_PRIORITY_REJECTED, Stage.SERVICE_DISCOVERY)
             }
             if (!gatt.discoverServices()) {
                 throw BleServiceDiscoveryException("Could not start GATT service discovery")
@@ -479,7 +483,7 @@ internal class BleGattInstrumentTransport(
                 if (gatt.writeDescriptor(descriptor)) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE
             }
             if (result != BluetoothGatt.GATT_SUCCESS) {
-                throw BleServiceDiscoveryException("Could not start TX CCCD write: status=$result")
+                throw BleServiceDiscoveryException("Could not start TX CCCD write: status=$result", result)
             }
         }
     }
@@ -515,8 +519,8 @@ internal class BleGattInstrumentTransport(
     private fun closeGattHandle(gatt: BluetoothGatt?) {
         try {
             gatt?.close()
-        } catch (exception: SecurityException) {
-            Log.w(TAG, "Could not close BLE GATT after permission loss", exception)
+        } catch (_: SecurityException) {
+            diagnostics.record(Event.GATT_CLOSE_FAILED, Stage.DISCONNECT, ConnectionState.PERMISSION_REQUIRED)
         }
     }
 
@@ -539,7 +543,6 @@ internal class BleGattInstrumentTransport(
     )
 
     private companion object {
-        const val TAG = "BleGattInstrumentTransport"
         const val CONNECTION_TIMEOUT_MS = 15_000L
         const val CONNECTION_WITH_PAIRING_TIMEOUT_MS = 45_000L
         val CCCD_UUID = java.util.UUID.fromString(

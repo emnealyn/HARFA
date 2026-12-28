@@ -202,7 +202,7 @@ Ramka, z której nie da się utworzyć poprawnego `NoteEvent` (np. `string_id > 
 
 Tryb nauki reaguje **wyłącznie** na `NoteEvent`. Stary format mocka (pojedyncza litera, np. `"F\n"` przez SPP) nie niesie oktawy ani numeru struny, więc nie jest przekładany na `NoteEvent`.
 
-Źródłem `NoteEvent` jest klient BLE GATT (ADR 007). `HarpSession` dekoduje notyfikacje TX harfy i kontroluje numery sekwencyjne, a następnie `InstrumentEventStream` zamienia `STRING_EVENT` i `CONFIG_STATE` na `NoteEvent` i `InstrumentState`. Oba trafiają do `InstrumentRepository` jako osobne strumienie (`noteEvents`, `instrumentState`) oraz do wspólnego strumienia `events`. Mock harfy musi wysyłać ramki protokołu przez BLE, bo stary mock SPP nie jest obsługiwany.
+Źródłem `NoteEvent` jest klient BLE GATT (ADR 007). `HarpSession` dekoduje notyfikacje TX harfy i kontroluje numery sekwencyjne, a następnie `InstrumentEventStream` zamienia `STRING_EVENT` i `CONFIG_STATE` na `NoteEvent` i `InstrumentState`. `InstrumentRepository` udostępnia je jako osobne strumienie (`noteEvents`, `instrumentState`). `noteEvents` nie jest łączony ze strumieniem zdarzeń stanu i błędów, dzięki czemu ich obsługa nie zatrzymuje odbioru nut. Mock harfy musi wysyłać ramki protokołu przez BLE, bo stary mock SPP nie jest obsługiwany.
 
 `InstrumentEventStream` zamienia też `BATTERY_STATE` na `BatteryStatus`. `InstrumentRepository.batteryStatus` udostępnia go tylko przy aktywnym połączeniu z harfą deklarującą `CAP_BATTERY`, a w pozostałych przypadkach ma wartość `null`.
 

@@ -10,7 +10,7 @@ import com.example.harpapp.domain.model.TuningInfo
 import com.example.harpapp.domain.model.TuningType
 
 fun TuningCatalogDto.toDomain(): Tuning? {
-    if (id.isBlank()) return null
+    if (id.isBlank() || name.isBlank()) return null
     val tuningType = enumOrNull<TuningType>(type) ?: return null
     val parsedLevers = levers.entries.associate { (note, position) ->
         (enumOrNull<NoteName>(note) ?: return null) to (enumOrNull<Accidental>(position) ?: return null)

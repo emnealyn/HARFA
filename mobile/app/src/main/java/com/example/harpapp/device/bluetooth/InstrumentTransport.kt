@@ -28,8 +28,12 @@ internal class BleConnectionTimeoutException(
 ) : IOException(message)
 
 internal class BleServiceDiscoveryException(
-    message: String
+    message: String,
+    val status: Int? = null
 ) : IOException(message)
+
+internal class BleGattConnectionException(val status: Int, newState: Int) :
+    IOException("BLE GATT connection failed: status=$status, state=$newState")
 
 internal class BlePairingException(message: String) : IOException(message)
 

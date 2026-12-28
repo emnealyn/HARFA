@@ -18,6 +18,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+
+data class LessonCommandFailure(val command: InstrumentCommand, val cause: Throwable) {
+    val blocksLesson: Boolean
+        get() = command != InstrumentCommand.EndLesson &&
+            command != InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.COMPLETE)
+}
 
 /**
  * Przekłada przebieg lekcji na komendy LESSON_* dla harfy.
@@ -25,7 +32,7 @@ import kotlinx.coroutines.launch
 class InstrumentLessonController private constructor(
     private val repository: InstrumentRepository,
     scope: CoroutineScope,
-    private val onError: (Throwable) -> Unit
+    private val onError: (LessonCommandFailure) -> Unit
 ) {
     private sealed interface Signal {
         val session: SessionId?
@@ -39,7 +46,11 @@ class InstrumentLessonController private constructor(
         data class SessionLost(override val session: SessionId) : Signal
     }
 
-    private val signals = Channel<Signal>(Channel.UNLIMITED)
+    private data class QueuedSignal(val signal: Signal, val lessonRevision: Long)
+
+    private val signals = Channel<QueuedSignal>(Channel.UNLIMITED)
+    private val lessonRevision = AtomicLong()
+    private var rejectedLesson: Pair<SessionId, Long>? = null
 
     private var activeSession: SessionId? = null
     private var lessonSession: SessionId? = null
@@ -49,7 +60,7 @@ class InstrumentLessonController private constructor(
 
     init {
         scope.launch {
-            for (signal in signals) handle(signal)
+            for ((signal, revision) in signals) handle(signal, revision)
         }
         scope.launch {
             repository.instrumentState.distinctUntilChanged().collect {
@@ -61,7 +72,7 @@ class InstrumentLessonController private constructor(
             repository.currentSession.collect { currentSession ->
                 val lostSession = previousSession
                 if (currentSession == null && lostSession != null) {
-                    signals.trySend(Signal.SessionLost(lostSession))
+                    enqueue { Signal.SessionLost(lostSession) }
                 }
                 previousSession = currentSession
             }
@@ -70,6 +81,7 @@ class InstrumentLessonController private constructor(
 
     /** Nowa lekcja: LESSON_START i pierwszy LESSON_STEP. */
     fun start(progress: LessonProgress) {
+        lessonRevision.incrementAndGet()
         enqueue { Signal.Start(progress, it) }
     }
 
@@ -92,14 +104,15 @@ class InstrumentLessonController private constructor(
     }
 
     fun end() {
+        lessonRevision.incrementAndGet()
         enqueue { Signal.End(it) }
     }
 
     private inline fun enqueue(build: (SessionId?) -> Signal) {
-        signals.trySend(build(repository.currentSession.value))
+        signals.trySend(QueuedSignal(build(repository.currentSession.value), lessonRevision.get()))
     }
 
-    private suspend fun handle(signal: Signal) {
+    private suspend fun handle(signal: Signal, revision: Long) {
         if (signal is Signal.SessionLost) {
             if (signal.session == activeSession) {
                 clearHarpState()
@@ -115,6 +128,7 @@ class InstrumentLessonController private constructor(
         }
         val session = signal.session
         if (session == null || session != current) return
+        if (signal !is Signal.End && rejectedLesson?.let { it.first == session && it.second == revision } == true) return
 
         val commands: List<InstrumentCommand> = when (signal) {
             is Signal.Start -> startCommands(signal.progress, session)
@@ -123,18 +137,21 @@ class InstrumentLessonController private constructor(
                 if (lessonSession == session && paused) resumeCommands(signal.progress)
                 else startCommands(signal.progress, session)
 
-            is Signal.Update -> when (signal.update.outcome) {
-                StepOutcome.HIT -> listOfNotNull(
-                    InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.HIT),
-                    stepCommand(signal.update.progress.currentStep)
-                )
-                StepOutcome.MISS ->
-                    listOf(InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.MISS))
-                StepOutcome.COMPLETE -> {
-                    litStep = null
-                    listOf(InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.COMPLETE))
+            is Signal.Update -> {
+                if (lessonSession != session || paused) return
+                when (signal.update.outcome) {
+                    StepOutcome.HIT -> listOfNotNull(
+                        InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.HIT),
+                        stepCommand(signal.update.progress.currentStep)
+                    )
+                    StepOutcome.MISS ->
+                        listOf(InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.MISS))
+                    StepOutcome.COMPLETE -> {
+                        litStep = null
+                        listOf(InstrumentCommand.LessonResult(InstrumentCommand.LessonResult.COMPLETE))
+                    }
+                    StepOutcome.IGNORED -> emptyList()
                 }
-                StepOutcome.IGNORED -> emptyList()
             }
 
             is Signal.Pause ->
@@ -176,8 +193,19 @@ class InstrumentLessonController private constructor(
                     clearHarpState()
                     return
                 } catch (e: Exception) {
-                    onError(e)
-                    return // pozostałe komendy tego sygnału nie mają sensu
+                    clearHarpState()
+                    if (repository.currentSession.value != session) return
+                    val failure = LessonCommandFailure(command, e)
+                    val isCurrentLesson = if (failure.blocksLesson) {
+                        rejectedLesson = session to revision
+                        lessonRevision.compareAndSet(revision, revision + 1)
+                    } else {
+                        lessonRevision.get() == revision
+                    }
+                    if (isCurrentLesson) {
+                        onError(failure)
+                    }
+                    return
                 }
             }
             if (command is InstrumentCommand.LessonStep) litMask = command.mask
@@ -252,7 +280,7 @@ class InstrumentLessonController private constructor(
     class Factory(private val repository: InstrumentRepository) {
         fun create(
             scope: CoroutineScope,
-            onError: (Throwable) -> Unit = {}
+            onError: (LessonCommandFailure) -> Unit = {}
         ): InstrumentLessonController = InstrumentLessonController(repository, scope, onError)
     }
 }

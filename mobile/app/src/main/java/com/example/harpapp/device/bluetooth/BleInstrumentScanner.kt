@@ -113,7 +113,7 @@ internal class BleInstrumentScanner(
                     }
                     if (continuation.isActive) {
                         continuation.resumeWithException(
-                            IllegalStateException("BLE scan failed: errorCode=$errorCode")
+                            BleScanException(errorCode)
                         )
                     }
                 }
@@ -186,3 +186,5 @@ internal class BleInstrumentScanner(
         const val DEFAULT_SCAN_TIMEOUT_MS = 10_000L
     }
 }
+
+internal class BleScanException(val status: Int) : IllegalStateException("BLE scan failed: errorCode=$status")

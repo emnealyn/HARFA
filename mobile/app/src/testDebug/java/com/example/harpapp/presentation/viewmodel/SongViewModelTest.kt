@@ -2,13 +2,18 @@ package com.example.harpapp.presentation.viewmodel
 
 import com.example.harpapp.device.simulator.FakeInstrumentRepository
 import com.example.harpapp.domain.model.Accidental
+import com.example.harpapp.domain.model.AudioPlaybackError
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.AudioPlaybackState
+import com.example.harpapp.domain.model.CatalogErrorCode
+import com.example.harpapp.domain.model.CatalogKind
+import com.example.harpapp.domain.model.CatalogLoadException
 import com.example.harpapp.domain.model.ConnectionState
 import com.example.harpapp.domain.model.Difficulty
 import com.example.harpapp.domain.model.HarpLayout
 import com.example.harpapp.domain.model.InstrumentCommand
 import com.example.harpapp.domain.model.InstrumentCommand.LessonResult
+import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
 import com.example.harpapp.domain.model.LessonAttempt
 import com.example.harpapp.domain.model.LessonAttemptStatus
@@ -29,20 +34,25 @@ import com.example.harpapp.domain.usecase.DeleteSongProgressUseCase
 import com.example.harpapp.domain.usecase.GetSongProgressUseCase
 import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
-import com.example.harpapp.domain.usecase.InstrumentLessonController
 import com.example.harpapp.domain.usecase.LessonAttemptClock
+import com.example.harpapp.domain.usecase.LessonCommandFailure
 import com.example.harpapp.domain.usecase.SaveLessonAttemptUseCase
 import com.example.harpapp.domain.usecase.PrepareLessonUseCase
 import com.example.harpapp.domain.usecase.SaveSongProgressUseCase
+import com.example.harpapp.protocol.v3.StatusCode
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -59,11 +69,14 @@ class SongViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val harp = FakeInstrumentRepository()
+    private val tuningRepository = InMemoryTuningRepository()
     private lateinit var songs: Map<String, Song>
     private lateinit var songRepository: InMemorySongRepository
     private lateinit var attemptRepository: InMemoryLearningStatisticsRepository
     private lateinit var attemptClock: FakeLessonAttemptClock
     private lateinit var viewModel: SongViewModel
+    private val dataLogs = mutableListOf<String>()
+    private val lessonFailures = mutableListOf<LessonCommandFailure>()
 
     @Before
     fun setUp() {
@@ -88,16 +101,13 @@ class SongViewModelTest {
             deleteSongProgressUseCase = DeleteSongProgressUseCase(songRepository),
             saveSongProgressUseCase = SaveSongProgressUseCase(songRepository),
             audioPlayer = SilentAudioPlayer,
-            noteEvents = harp.noteEvents,
-            connectionState = harp.connectionState,
-            lessonControllerFactory = InstrumentLessonController.Factory(harp),
-            instrumentState = harp.instrumentState,
-            configurationKnown = harp.configurationKnown,
-            getSongTuningUseCase = GetSongTuningUseCase(InMemoryTuningRepository),
+            instrumentRepository = harp,
+            getSongTuningUseCase = GetSongTuningUseCase(tuningRepository),
             analyzeTuningUseCase = AnalyzeTuningUseCase(),
             saveLessonAttemptUseCase = SaveLessonAttemptUseCase(attemptRepository),
             lessonAttemptClock = attemptClock,
-            logError = { _, _ -> }
+            logDataFailure = { dataLogs += it },
+            logLessonCommandFailure = { lessonFailures += it }
         )
     }
 
@@ -139,6 +149,7 @@ class SongViewModelTest {
         val state = viewModel.uiState.value
         assertTrue("Unexpected state: $state", state is SongUiState.Error)
         assertEquals(failure, (state as SongUiState.Error).cause)
+        assertEquals(listOf("event=song_load_failed reason=unexpected"), dataLogs)
     }
 
     @Test
@@ -151,9 +162,9 @@ class SongViewModelTest {
         assertFalse(viewModel.isPreparingAudio.value)
         assertNull(viewModel.audioPlaybackError.value)
 
-        val failure = IllegalStateException("audio unavailable")
+        val failure = AudioPlaybackError.INVALID_MIDI
         SilentAudioPlayer.playbackStateMutable.value =
-            AudioPlaybackState.Error("midi/test.mid", failure)
+            AudioPlaybackState.Error(failure)
 
         assertFalse(viewModel.isPlaying.value)
         assertFalse(viewModel.isPreparingAudio.value)
@@ -268,14 +279,14 @@ class SongViewModelTest {
     }
 
     @Test
-    fun instrumentEventsAreSubscribedOnlyDuringSongSession() = runTest(dispatcher) {
-        assertEquals(0, harp.noteEventSubscriptionCount.value)
+    fun lessonInputsAreSubscribedOnlyDuringSongSession() = runTest(dispatcher) {
+        assertEquals(0, harp.lessonInputSubscriptionCount.value)
 
         harp.reconnect()
         viewModel.startSession(LESSON_SONG_ID)
         advanceUntilIdle()
 
-        assertEquals(1, harp.noteEventSubscriptionCount.value)
+        assertEquals(1, harp.lessonInputSubscriptionCount.value)
         viewModel.toggleLearningMode()
         harp.pluck(2)
         assertEquals(1, viewModel.currentNoteIndex.value)
@@ -283,14 +294,14 @@ class SongViewModelTest {
         viewModel.endSession()
         advanceUntilIdle()
 
-        assertEquals(0, harp.noteEventSubscriptionCount.value)
+        assertEquals(0, harp.lessonInputSubscriptionCount.value)
         harp.pluck(4)
         assertEquals(1, viewModel.currentNoteIndex.value)
 
         viewModel.startSession(LESSON_SONG_ID)
         advanceUntilIdle()
 
-        assertEquals(1, harp.noteEventSubscriptionCount.value)
+        assertEquals(1, harp.lessonInputSubscriptionCount.value)
         viewModel.endSession()
     }
 
@@ -842,6 +853,188 @@ class SongViewModelTest {
     }
 
     @Test
+    fun queuedNoteAfterHardwareFaultDoesNotAdvanceTheLesson() = runTest(dispatcher) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        harp.reconnect()
+        viewModel.loadSong(LESSON_SONG_ID)
+        runCurrent()
+        viewModel.toggleLearningMode()
+        runCurrent()
+
+        harp.pluck(2)
+        harp.emitError(StatusCode.INTERNAL.code, 255, 255)
+        harp.pluck(4)
+        runCurrent()
+
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(1, viewModel.currentNoteIndex.value)
+        assertEquals(LessonPauseError.INSTRUMENT, viewModel.lessonPauseError.value)
+
+        viewModel.toggleLessonPause()
+        harp.pluck(4)
+        runCurrent()
+        assertEquals(LessonStatus.COMPLETED, status)
+    }
+
+    @Test
+    fun hardwareFaultKeepsTheStepPausedUntilManualResume() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        harp.pluck(2)
+        val oldSession = requireNotNull(harp.currentSession.value)
+
+        harp.emitError(StatusCode.INTERNAL.code, 255, 255)
+        harp.pluck(4)
+        assertEquals(1, viewModel.currentNoteIndex.value)
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(LessonPauseError.INSTRUMENT, viewModel.lessonPauseError.value)
+
+        viewModel.endSession()
+        harp.simulateConnectionLoss()
+        viewModel.startSession(LESSON_SONG_ID)
+        advanceUntilIdle()
+        assertFalse(viewModel.showResumeChoices.value)
+        assertFalse(viewModel.canToggleLessonPause.value)
+        harp.clearRecordedCommands()
+        harp.reconnect()
+        assertEquals(LessonStatus.PAUSED, status)
+        assertTrue(harp.sentCommands.isEmpty())
+
+        viewModel.toggleLessonPause()
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(2), InstrumentCommand.LessonStep(1, 1 shl 4)),
+            harp.sentCommands
+        )
+        harp.emitEvent(InstrumentEvent.HardwareFault(oldSession))
+        assertEquals(LessonStatus.IN_PROGRESS, status)
+        assertNull(viewModel.lessonPauseError.value)
+    }
+
+    @Test
+    fun failedProgressSaveCanBeRetriedWithoutLoggingPrivateData() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        songRepository.saveFailure = IOException("private storage path")
+        harp.pluck(2)
+
+        val notice = viewModel.lessonWriteErrors.first()
+        assertEquals(LessonWriteOperation.SAVE_PROGRESS, notice.operation)
+        assertEquals(listOf("event=lesson_write_failed operation=save_progress reason=io_error"), dataLogs)
+        assertEquals(1, viewModel.currentNoteIndex.value)
+        assertEquals(0, songRepository.getProgress(LESSON_SONG_ID)?.currentIndex)
+
+        songRepository.saveFailure = null
+        notice.retry()
+        assertEquals(1, songRepository.getProgress(LESSON_SONG_ID)?.currentIndex)
+    }
+
+    @Test
+    fun retryingAnOlderProgressSaveCannotOverwriteTheCompletedLesson() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        songRepository.saveFailure = IOException()
+        harp.pluck(2)
+        val notice = viewModel.lessonWriteErrors.first()
+
+        songRepository.saveFailure = null
+        harp.pluck(4)
+        assertFalse(notice.isCurrent())
+        notice.retry()
+
+        assertEquals(LessonStatus.COMPLETED, songRepository.getProgress(LESSON_SONG_ID)?.status)
+    }
+
+    @Test
+    fun failedAttemptSaveCanBeRetriedAfterCompletion() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        harp.pluck(2)
+        attemptRepository.saveFailure = IllegalStateException("private attempt details")
+        harp.pluck(4)
+
+        val notice = viewModel.lessonWriteErrors.first()
+        assertEquals(LessonWriteOperation.SAVE_ATTEMPT, notice.operation)
+        assertEquals(listOf("event=lesson_write_failed operation=save_attempt reason=unexpected"), dataLogs)
+        assertEquals(LessonStatus.COMPLETED, status)
+
+        attemptRepository.saveFailure = null
+        notice.retry()
+        assertEquals(LessonAttemptStatus.COMPLETED, attemptRepository.attempts.values.single().status)
+    }
+
+    @Test
+    fun failedProgressDeletionCanBeRetriedAfterTheLessonEnds() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        songRepository.deleteFailure = IOException("private storage path")
+        viewModel.endLearning()
+
+        val notice = viewModel.lessonWriteErrors.first()
+        assertEquals(LessonWriteOperation.DELETE_PROGRESS, notice.operation)
+        assertEquals(listOf("event=lesson_write_failed operation=delete_progress reason=io_error"), dataLogs)
+        assertNull(viewModel.progress.value)
+        assertNotNull(songRepository.getProgress(LESSON_SONG_ID))
+
+        songRepository.deleteFailure = null
+        notice.retry()
+        assertNull(songRepository.getProgress(LESSON_SONG_ID))
+    }
+
+    @Test
+    fun failedLessonStartPausesAndResumeStartsFromTheSameStep() = runTest(dispatcher) {
+        harp.failNextCommand(IllegalStateException("Rejected start"))
+        startLessonOnConnectedHarp()
+
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(LessonPauseError.COMMAND, viewModel.lessonPauseError.value)
+        assertFalse(viewModel.isPausedByConnection.value)
+        assertEquals(InstrumentCommand.StartLesson(2), lessonFailures.single().command)
+        harp.pluck(2)
+        assertEquals(0, viewModel.currentNoteIndex.value)
+
+        viewModel.toggleLessonPause()
+
+        assertNull(viewModel.lessonPauseError.value)
+        assertEquals(LessonStatus.IN_PROGRESS, status)
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(2), InstrumentCommand.LessonStep(0, 1 shl 2)),
+            harp.sentCommands
+        )
+    }
+
+    @Test
+    fun failedLessonFeedbackPreservesLastStepAndWaitsForManualResumeAfterReconnect() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        harp.failNextCommand(IllegalStateException("Rejected result"))
+        harp.pluck(2)
+
+        assertEquals(1, viewModel.currentNoteIndex.value)
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(LessonPauseError.COMMAND, viewModel.lessonPauseError.value)
+
+        harp.simulateConnectionLoss()
+        viewModel.toggleLessonPause()
+        assertFalse(viewModel.canToggleLessonPause.value)
+        harp.clearRecordedCommands()
+        harp.reconnect()
+        assertTrue(harp.sentCommands.isEmpty())
+        assertEquals(LessonStatus.PAUSED, status)
+
+        viewModel.toggleLessonPause()
+        assertEquals(
+            listOf(InstrumentCommand.StartLesson(2), InstrumentCommand.LessonStep(1, 1 shl 4)),
+            harp.sentCommands
+        )
+    }
+
+    @Test
+    fun failedCompletionFeedbackShowsMessageAndKeepsLessonCompleted() = runTest(dispatcher) {
+        startLessonOnConnectedHarp()
+        harp.pluck(2)
+        harp.failNextCommand(IllegalStateException("Rejected completion"))
+        harp.pluck(4)
+
+        assertEquals(Unit, viewModel.lessonFeedbackErrors.first())
+        assertEquals(LessonStatus.COMPLETED, status)
+        assertNull(viewModel.lessonPauseError.value)
+    }
+
+    @Test
     fun connectionTransitionAwayFromConnectedPausesActiveLesson() = runTest(dispatcher) {
         startLessonOnConnectedHarp()
         attemptClock.advance(1_000)
@@ -1008,14 +1201,34 @@ class SongViewModelTest {
         assertNotNull(viewModel.tuningWarning.value)
     }
 
-    private object InMemoryTuningRepository : TuningRepository {
-        override suspend fun getTuning(tuningId: String): Tuning? = G_MAJOR.takeIf { it.id == tuningId }
+    @Test
+    fun unavailableTuningCatalogKeepsSongReadyAndAllowsRetry() = runTest(dispatcher) {
+        tuningRepository.failure = CatalogLoadException(CatalogKind.TUNINGS, CatalogErrorCode.INVALID_FORMAT)
+        viewModel.loadSong(TUNING_SONG_ID)
+
+        assertTrue(viewModel.uiState.value is SongUiState.Ready)
+        assertEquals(CatalogErrorCode.INVALID_FORMAT, viewModel.tuningCatalogError.value)
+        assertNull(viewModel.songTuning.value)
+
+        tuningRepository.failure = null
+        viewModel.retryTuningCatalog()
+
+        assertEquals(G_MAJOR, viewModel.songTuning.value)
+        assertNull(viewModel.tuningCatalogError.value)
+    }
+
+    private class InMemoryTuningRepository : TuningRepository {
+        var failure: CatalogLoadException? = null
+        override suspend fun getTuning(tuningId: String): Tuning? = failure?.let { throw it }
+            ?: G_MAJOR.takeIf { it.id == tuningId }
         override suspend fun getTunings(): List<Tuning> = listOf(G_MAJOR)
     }
 
     private class InMemorySongRepository(private val songs: Map<String, Song>) : SongRepository {
         private val progressMap = mutableMapOf<String, com.example.harpapp.domain.model.LessonProgress>()
         var getSongFailure: Throwable? = null
+        var saveFailure: Exception? = null
+        var deleteFailure: Exception? = null
 
         override fun observeSongs(): Flow<List<Song>> = flowOf(songs.values.toList())
         override suspend fun getSong(songId: String): Song? {
@@ -1026,15 +1239,18 @@ class SongViewModelTest {
         override fun observeProgress(songId: String): Flow<com.example.harpapp.domain.model.LessonProgress?> = flowOf(progressMap[songId])
         override suspend fun getProgress(songId: String): com.example.harpapp.domain.model.LessonProgress? = progressMap[songId]
         override suspend fun saveProgress(progress: com.example.harpapp.domain.model.LessonProgress) {
+            saveFailure?.let { throw it }
             progressMap[progress.lesson.songId] = progress
         }
         override suspend fun deleteProgress(songId: String) {
+            deleteFailure?.let { throw it }
             progressMap.remove(songId)
         }
     }
 
     private class InMemoryLearningStatisticsRepository : LearningStatisticsRepository {
         val attempts = mutableMapOf<String, LessonAttempt>()
+        var saveFailure: Exception? = null
 
         override suspend fun getAttempt(attemptId: String): LessonAttempt? = attempts[attemptId]
 
@@ -1044,6 +1260,7 @@ class SongViewModelTest {
             flowOf(attempts.values.filter { it.songId == songId })
 
         override suspend fun saveAttempt(attempt: LessonAttempt) {
+            saveFailure?.let { throw it }
             attempts[attempt.id] = attempt
         }
     }
@@ -1059,7 +1276,7 @@ class SongViewModelTest {
         override val playbackState: StateFlow<AudioPlaybackState> = playbackStateMutable
         override val playbackProgress: StateFlow<AudioPlaybackProgress> = playbackProgressMutable
 
-        override fun toggle(assetPath: String, onCompleted: () -> Unit): Boolean {
+        override fun toggle(songId: String, assetPath: String, onCompleted: () -> Unit): Boolean {
             toggleCalls++
             return false
         }

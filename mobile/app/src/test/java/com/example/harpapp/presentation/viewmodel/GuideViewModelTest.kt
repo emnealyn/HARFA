@@ -1,6 +1,9 @@
 package com.example.harpapp.presentation.viewmodel
 
 import com.example.harpapp.domain.model.Accidental
+import com.example.harpapp.domain.model.CatalogErrorCode
+import com.example.harpapp.domain.model.CatalogKind
+import com.example.harpapp.domain.model.CatalogLoadException
 import com.example.harpapp.domain.model.NoteName
 import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningType
@@ -27,8 +30,9 @@ class GuideViewModelTest {
     )
 
     private class FakeTuningRepository(private val tunings: List<Tuning>) : TuningRepository {
+        var failure: CatalogLoadException? = null
         override suspend fun getTuning(tuningId: String): Tuning? = tunings.firstOrNull { it.id == tuningId }
-        override suspend fun getTunings(): List<Tuning> = tunings
+        override suspend fun getTunings(): List<Tuning> = failure?.let { throw it } ?: tunings
     }
 
     @Before
@@ -45,13 +49,20 @@ class GuideViewModelTest {
     fun `poradnik wczytuje liste tonacji z katalogu`() {
         val viewModel = GuideViewModel(GetTuningsUseCase(FakeTuningRepository(listOf(cMajor))))
 
-        assertEquals(listOf(cMajor), viewModel.tunings.value)
+        assertEquals(TuningCatalogUiState.Ready(listOf(cMajor)), viewModel.tuningCatalog.value)
     }
 
     @Test
-    fun `pusty katalog daje pusta liste`() {
-        val viewModel = GuideViewModel(GetTuningsUseCase(FakeTuningRepository(emptyList())))
+    fun `blad katalogu jest widoczny i mozna ponowic odczyt`() {
+        val repository = FakeTuningRepository(listOf(cMajor)).apply {
+            failure = CatalogLoadException(CatalogKind.TUNINGS, CatalogErrorCode.MISSING_FILE)
+        }
+        val viewModel = GuideViewModel(GetTuningsUseCase(repository))
 
-        assertEquals(emptyList<Tuning>(), viewModel.tunings.value)
+        assertEquals(TuningCatalogUiState.Error(CatalogErrorCode.MISSING_FILE), viewModel.tuningCatalog.value)
+        repository.failure = null
+        viewModel.retryTuningCatalog()
+
+        assertEquals(TuningCatalogUiState.Ready(listOf(cMajor)), viewModel.tuningCatalog.value)
     }
 }

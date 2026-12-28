@@ -25,7 +25,6 @@ import com.example.harpapp.domain.usecase.GetSongProgressUseCase
 import com.example.harpapp.domain.usecase.GetSongTuningUseCase
 import com.example.harpapp.domain.usecase.GetTuningsUseCase
 import com.example.harpapp.domain.usecase.GetSongUseCase
-import com.example.harpapp.domain.usecase.InstrumentLessonController
 import com.example.harpapp.domain.usecase.ObserveGlobalLearningStatisticsUseCase
 import com.example.harpapp.domain.usecase.ObserveSongLearningStatisticsUseCase
 import com.example.harpapp.domain.usecase.ObserveSongsUseCase
@@ -132,11 +131,7 @@ class AppContainer(
             deleteSongProgressUseCase = deleteSongProgressUseCase,
             saveSongProgressUseCase = saveSongProgressUseCase,
             audioPlayer = audioPlayer,
-            noteEvents = instrumentRepository.noteEvents,
-            connectionState = instrumentRepository.connectionState,
-            lessonControllerFactory = InstrumentLessonController.Factory(instrumentRepository),
-            instrumentState = instrumentRepository.instrumentState,
-            configurationKnown = instrumentRepository.configurationKnown,
+            instrumentRepository = instrumentRepository,
             getSongTuningUseCase = getSongTuningUseCase,
             analyzeTuningUseCase = analyzeTuningUseCase,
             saveLessonAttemptUseCase = saveLessonAttemptUseCase
@@ -145,7 +140,6 @@ class AppContainer(
         harpViewModelFactory = HarpViewModelFactory(
             instrumentRepository = instrumentRepository,
             getSongUseCase = getSongUseCase,
-            getSongTuningUseCase = getSongTuningUseCase,
             analyzeTuningUseCase = analyzeTuningUseCase,
             getTuningsUseCase = getTuningsUseCase
         )

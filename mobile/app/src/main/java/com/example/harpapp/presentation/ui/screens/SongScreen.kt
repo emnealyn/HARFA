@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,20 +36,25 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.harpapp.R
+import com.example.harpapp.domain.model.AudioPlaybackError
 import com.example.harpapp.domain.model.AudioPlaybackProgress
 import com.example.harpapp.domain.model.CatalogIssue
+import com.example.harpapp.domain.model.CatalogErrorCode
 import com.example.harpapp.domain.model.Difficulty
 import com.example.harpapp.domain.model.LyricNote
 import com.example.harpapp.domain.model.Song
 import com.example.harpapp.domain.model.Tuning
 import com.example.harpapp.domain.model.TuningAnalysis
 import com.example.harpapp.presentation.ui.components.KeyInfoButton
+import com.example.harpapp.presentation.ui.components.TuningCatalogErrorNotice
 import com.example.harpapp.presentation.ui.components.home.getCoverResourceId
 import com.example.harpapp.presentation.ui.components.song.CenteredBringIntoViewSpec
 import com.example.harpapp.presentation.ui.components.song.CompletedSongDialog
@@ -62,6 +69,7 @@ import com.example.harpapp.presentation.ui.components.song.TuningMismatchDialog
 import com.example.harpapp.presentation.ui.components.song.TuningWarningBanner
 import com.example.harpapp.presentation.ui.isLowWindow
 import com.example.harpapp.presentation.ui.theme.HARPAppTheme
+import com.example.harpapp.presentation.viewmodel.LessonPauseError
 import com.example.harpapp.presentation.viewmodel.SongUiState
 import com.example.harpapp.presentation.viewmodel.SongViewModel
 import com.example.harpapp.presentation.viewmodel.StepTuningHint
@@ -99,10 +107,12 @@ fun SongScreen(
     val isLessonPaused by viewModel.isLessonPaused
     val canToggleLessonPause by viewModel.canToggleLessonPause
     val isPausedByConnection by viewModel.isPausedByConnection
+    val lessonPauseError by viewModel.lessonPauseError
     val tuningWarning by viewModel.tuningWarning
     val tuningStartWarning by viewModel.tuningStartWarning
     val stepHint by viewModel.currentStepHint
     val songTuning by viewModel.songTuning
+    val tuningCatalogError by viewModel.tuningCatalogError
 
     when (val state = uiState) {
         SongUiState.Loading -> SongLoadingScreen(modifier)
@@ -139,7 +149,10 @@ fun SongScreen(
                 onLessonPauseClick = { viewModel.toggleLessonPause() },
                 onEndLearningConfirm = { viewModel.endLearning() },
                 isPausedByConnection = isPausedByConnection,
+                lessonPauseError = lessonPauseError,
                 songTuning = songTuning,
+                tuningCatalogError = tuningCatalogError,
+                onRetryTuningCatalog = viewModel::retryTuningCatalog,
                 tuningWarning = tuningWarning,
                 stepHint = stepHint,
                 tuningStartWarning = tuningStartWarning,
@@ -159,7 +172,22 @@ fun SongScreen(
 }
 
 @Composable
-private fun ConnectionLostBanner(modifier: Modifier = Modifier) {
+private fun LessonStatusBanner(
+    isPausedByConnection: Boolean,
+    lessonPauseError: LessonPauseError?,
+    canRetryLesson: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val message = when {
+        isPausedByConnection -> R.string.lesson_paused_no_connection
+        lessonPauseError == LessonPauseError.INSTRUMENT && !canRetryLesson ->
+            R.string.lesson_paused_hardware_fault_disconnected
+        lessonPauseError == LessonPauseError.INSTRUMENT -> R.string.lesson_paused_hardware_fault
+        lessonPauseError == LessonPauseError.COMMAND && !canRetryLesson ->
+            R.string.lesson_paused_command_failed_disconnected
+        lessonPauseError == LessonPauseError.COMMAND -> R.string.lesson_paused_command_failed
+        else -> return
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -171,14 +199,14 @@ private fun ConnectionLostBanner(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.BluetoothDisabled,
+                imageVector = if (isPausedByConnection) Icons.Default.BluetoothDisabled else Icons.Default.Warning,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = stringResource(R.string.lesson_paused_no_connection),
+                text = stringResource(message),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -225,6 +253,10 @@ private fun TuningBanners(
 @Composable
 private fun SongWarnings(
     isPausedByConnection: Boolean,
+    lessonPauseError: LessonPauseError?,
+    canRetryLesson: Boolean,
+    tuningCatalogError: CatalogErrorCode?,
+    onRetryTuningCatalog: () -> Unit,
     tuningWarning: TuningAnalysis?,
     stepHint: StepTuningHint?,
     keyName: String?,
@@ -235,9 +267,8 @@ private fun SongWarnings(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isPausedByConnection) {
-            ConnectionLostBanner()
-        }
+        LessonStatusBanner(isPausedByConnection, lessonPauseError, canRetryLesson)
+        tuningCatalogError?.let { TuningCatalogErrorNotice(it, onRetryTuningCatalog) }
         TuningBanners(
             tuningWarning = tuningWarning,
             stepHint = stepHint,
@@ -251,10 +282,12 @@ private fun SongWarnings(
 private fun ReferenceTrackButton(
     isPlaying: Boolean,
     isPreparingAudio: Boolean,
+    isRetry: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val buttonContentDescription = when {
+        isRetry -> stringResource(R.string.retry)
         isPreparingAudio -> stringResource(R.string.reference_track_preparing)
         isPlaying -> stringResource(R.string.reference_track_pause)
         else -> stringResource(R.string.reference_track_play)
@@ -280,7 +313,11 @@ private fun ReferenceTrackButton(
             )
         } else {
             Icon(
-                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                imageVector = when {
+                    isRetry -> Icons.Default.Refresh
+                    isPlaying -> Icons.Default.Pause
+                    else -> Icons.Default.PlayArrow
+                },
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )
@@ -291,79 +328,81 @@ private fun ReferenceTrackButton(
 @Composable
 private fun ReferenceTrackControls(
     progress: AudioPlaybackProgress,
-    fallbackDurationText: String,
     isPlaying: Boolean,
     isPreparingAudio: Boolean,
-    audioPlaybackError: Throwable?,
+    audioPlaybackError: AudioPlaybackError?,
     onPlayPauseClick: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val totalTimeText = if (progress.durationMs > 0L) {
-        formatPlaybackTime(progress.durationMs)
-    } else {
-        fallbackDurationText
-    }
-
-    Column(
-        modifier = modifier.fillMaxWidth()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (audioPlaybackError != null) {
+                Text(
+                    text = stringResource(referenceTrackErrorMessage(audioPlaybackError)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            } else {
+                val durationKnown = !isPreparingAudio && progress.durationMs > 0L
                 PlaybackWaveform(
                     progress = progress,
-                    enabled = !isPreparingAudio && progress.durationMs > 0L,
+                    enabled = durationKnown,
                     onSeek = { fraction ->
                         val positionMs =
                             (progress.durationMs.toDouble() * fraction).toLong()
                         onSeek(positionMs)
                     }
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                if (durationKnown) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = formatPlaybackTime(progress.positionMs),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = formatPlaybackTime(progress.durationMs),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (isPreparingAudio) {
                     Text(
-                        text = formatPlaybackTime(progress.positionMs),
+                        text = stringResource(R.string.reference_track_preparing),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = totalTimeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            ReferenceTrackButton(
-                isPlaying = isPlaying,
-                isPreparingAudio = isPreparingAudio,
-                onClick = onPlayPauseClick,
-                modifier = Modifier.size(48.dp)
-            )
         }
 
-        when {
-            isPreparingAudio -> Text(
-                text = stringResource(R.string.reference_track_preparing),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            audioPlaybackError != null -> Text(
-                text = stringResource(R.string.reference_track_error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
+        Spacer(modifier = Modifier.width(12.dp))
+        ReferenceTrackButton(
+            isPlaying = isPlaying,
+            isPreparingAudio = isPreparingAudio,
+            isRetry = audioPlaybackError != null,
+            onClick = onPlayPauseClick,
+            modifier = Modifier.size(48.dp)
+        )
     }
+}
+
+private fun referenceTrackErrorMessage(error: AudioPlaybackError): Int = when (error) {
+    AudioPlaybackError.MISSING_FILE -> R.string.reference_track_missing
+    AudioPlaybackError.INVALID_MIDI, AudioPlaybackError.INVALID_DURATION -> R.string.reference_track_invalid
+    AudioPlaybackError.AUDIO_FOCUS_DENIED -> R.string.reference_track_audio_unavailable
+    AudioPlaybackError.SEEK_FAILED -> R.string.reference_track_seek_failed
+    AudioPlaybackError.READ_FAILED, AudioPlaybackError.PREPARE_FAILED, AudioPlaybackError.PLAYBACK_FAILED ->
+        R.string.reference_track_error
 }
 
 @Composable
@@ -479,7 +518,7 @@ fun SongContent(
     onResumeLearningClick: () -> Unit = {},
     onRestartLearningClick: () -> Unit = {},
     isPreparingAudio: Boolean = false,
-    audioPlaybackError: Throwable? = null,
+    audioPlaybackError: AudioPlaybackError? = null,
     audioPlaybackProgress: AudioPlaybackProgress = AudioPlaybackProgress.EMPTY,
     onSeek: (Long) -> Unit = {},
     currentNoteIndex: Int = -1,
@@ -493,7 +532,10 @@ fun SongContent(
     onNavigateToProgress: () -> Unit = {},
     onEndLearningConfirm: () -> Unit = {},
     isPausedByConnection: Boolean = false,
+    lessonPauseError: LessonPauseError? = null,
     songTuning: Tuning? = null,
+    tuningCatalogError: CatalogErrorCode? = null,
+    onRetryTuningCatalog: () -> Unit = {},
     tuningWarning: TuningAnalysis? = null,
     stepHint: StepTuningHint? = null,
     tuningStartWarning: TuningAnalysis? = null,
@@ -508,11 +550,13 @@ fun SongContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val lowWindow = isLowWindow()
     val showPauseOverlay = isLearningMode && !learningComplete && isLessonPaused
+    val waitingForConnectionToRetry = lessonPauseError != null && !canToggleLessonPause
     var showConnectionLostDialog by rememberSaveable { mutableStateOf(false) }
     val onPauseOverlayClick: () -> Unit = when {
         isPausedByConnection -> {
             { showConnectionLostDialog = true }
         }
+        waitingForConnectionToRetry -> onNavigateToBluetooth
         showResumeChoices -> onResumeLearningClick
         else -> onLessonPauseClick
     }
@@ -540,10 +584,15 @@ fun SongContent(
 
     if (isLandscape) {
         val infoScrollState = rememberScrollState()
-        val hasWarnings = isPausedByConnection || tuningWarning != null || stepHint != null
+        val hasWarnings = isPausedByConnection || lessonPauseError != null || tuningCatalogError != null ||
+            tuningWarning != null || stepHint != null
         val warnings: @Composable (Modifier) -> Unit = { warningsModifier ->
             SongWarnings(
                 isPausedByConnection = isPausedByConnection,
+                lessonPauseError = lessonPauseError,
+                canRetryLesson = canToggleLessonPause,
+                tuningCatalogError = tuningCatalogError,
+                onRetryTuningCatalog = onRetryTuningCatalog,
                 tuningWarning = tuningWarning,
                 stepHint = stepHint,
                 keyName = songTuning?.name,
@@ -552,7 +601,7 @@ fun SongContent(
             )
         }
 
-        LaunchedEffect(lowWindow, isPausedByConnection, tuningWarning, stepHint) {
+        LaunchedEffect(lowWindow, isPausedByConnection, lessonPauseError, tuningCatalogError, tuningWarning, stepHint) {
             if (lowWindow && hasWarnings) infoScrollState.animateScrollTo(0)
         }
 
@@ -609,15 +658,16 @@ fun SongContent(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    ReferenceTrackControls(
-                        progress = audioPlaybackProgress,
-                        fallbackDurationText = song.duration,
-                        isPlaying = isPlaying,
-                        isPreparingAudio = isPreparingAudio,
-                        audioPlaybackError = audioPlaybackError,
-                        onPlayPauseClick = onPlayPauseClick,
-                        onSeek = onSeek
-                    )
+                    if (!song.midiFilePath.isNullOrBlank()) {
+                        ReferenceTrackControls(
+                            progress = audioPlaybackProgress,
+                            isPlaying = isPlaying,
+                            isPreparingAudio = isPreparingAudio,
+                            audioPlaybackError = audioPlaybackError,
+                            onPlayPauseClick = onPlayPauseClick,
+                            onSeek = onSeek
+                        )
+                    }
 
                     if (!lowWindow && hasWarnings) {
                         warnings(Modifier.padding(top = 8.dp))
@@ -646,7 +696,7 @@ fun SongContent(
                         learningComplete = learningComplete,
                         isPaused = showPauseOverlay,
                         onPausedClick = onPauseOverlayClick,
-                        pausedByConnection = isPausedByConnection,
+                        pausedByConnection = isPausedByConnection || waitingForConnectionToRetry,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         fillHeight = true,
                         containerAlpha = 0.2f,
@@ -699,20 +749,28 @@ fun SongContent(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                ReferenceTrackControls(
-                    progress = audioPlaybackProgress,
-                    fallbackDurationText = song.duration,
-                    isPlaying = isPlaying,
-                    isPreparingAudio = isPreparingAudio,
-                    audioPlaybackError = audioPlaybackError,
-                    onPlayPauseClick = onPlayPauseClick,
-                    onSeek = onSeek
-                )
+                if (!song.midiFilePath.isNullOrBlank()) {
+                    ReferenceTrackControls(
+                        progress = audioPlaybackProgress,
+                        isPlaying = isPlaying,
+                        isPreparingAudio = isPreparingAudio,
+                        audioPlaybackError = audioPlaybackError,
+                        onPlayPauseClick = onPlayPauseClick,
+                        onSeek = onSeek
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (isPausedByConnection) {
-                    ConnectionLostBanner(modifier = Modifier.padding(bottom = 16.dp))
+                LessonStatusBanner(
+                    isPausedByConnection,
+                    lessonPauseError,
+                    canToggleLessonPause,
+                    Modifier.padding(bottom = 16.dp)
+                )
+
+                tuningCatalogError?.let {
+                    TuningCatalogErrorNotice(it, onRetryTuningCatalog, Modifier.padding(bottom = 16.dp))
                 }
 
                 TuningBanners(
@@ -743,7 +801,7 @@ fun SongContent(
                         learningComplete = learningComplete,
                         isPaused = showPauseOverlay,
                         onPausedClick = onPauseOverlayClick,
-                        pausedByConnection = isPausedByConnection,
+                        pausedByConnection = isPausedByConnection || waitingForConnectionToRetry,
                         modifier = Modifier.fillMaxWidth(),
                         scrollTrigger = stepHint ?: tuningWarning,
                         header = lessonControls

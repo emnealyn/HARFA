@@ -1,5 +1,6 @@
 package com.example.harpapp.device.simulator
 
+import com.example.harpapp.device.LessonInputStream
 import com.example.harpapp.device.bluetooth.instrumentCapabilitiesOf
 import com.example.harpapp.device.bluetooth.toBatteryStatus
 import com.example.harpapp.domain.model.BatteryPowerState
@@ -23,6 +24,7 @@ import com.example.harpapp.protocol.v3.Capabilities
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.LessonResultCode
 import com.example.harpapp.protocol.v3.StateRequestFlags
+import com.example.harpapp.protocol.v3.StatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -63,9 +65,9 @@ class FakeInstrumentRepository(
     private val _events = MutableSharedFlow<InstrumentEvent>(extraBufferCapacity = 16)
     override val events: Flow<InstrumentEvent> = _events
 
-    private val _noteEvents = MutableSharedFlow<NoteEvent>(extraBufferCapacity = 16)
-    override val noteEvents: Flow<NoteEvent> = _noteEvents
-    val noteEventSubscriptionCount: StateFlow<Int> = _noteEvents.subscriptionCount
+    private val lesson = LessonInputStream(extraBufferCapacity = 16)
+    override val lessonInputs = lesson.inputs
+    val lessonInputSubscriptionCount: StateFlow<Int> = lesson.subscriptionCount
 
     private val _instrumentState = MutableStateFlow(InstrumentState.DEFAULT)
     override val instrumentState: Flow<InstrumentState> = _instrumentState.asStateFlow()
@@ -181,7 +183,7 @@ class FakeInstrumentRepository(
         if (_connectionState.value != ConnectionState.CONNECTED) return false
         val id = requireNotNull(StringId.of(stringId)) { "Invalid string id: $stringId" }
         timestampMs = (timestampMs + TIMESTAMP_STEP_MS) and 0xFFFF
-        emitEvent(
+        emitNote(
             NoteEvent(
                 stringId = id,
                 midi = _instrumentState.value.effectiveMidi(id),
@@ -219,9 +221,9 @@ class FakeInstrumentRepository(
     }
 
     suspend fun emitEvent(event: InstrumentEvent) {
+        if (event is InstrumentEvent.HardwareFault) lesson.emit(event)
         _events.emit(event)
         when (event) {
-            is NoteEvent -> _noteEvents.emit(event)
             is InstrumentEvent.ConfigurationUpdated -> {
                 _instrumentState.value = event.state
                 _configurationKnown.value = true
@@ -232,13 +234,17 @@ class FakeInstrumentRepository(
     }
 
     suspend fun emitStringEvent(stringId: Int, midi: Int, timestampMs: Int) {
-        emitEvent(
+        emitNote(
             NoteEvent(
                 stringId = requireNotNull(StringId.of(stringId)) { "Invalid string id: $stringId" },
                 midi = midi,
                 timestampMs = timestampMs
             )
         )
+    }
+
+    private suspend fun emitNote(event: NoteEvent) {
+        lesson.emit(event)
     }
 
     suspend fun emitConfiguration(state: InstrumentState) {
@@ -258,13 +264,13 @@ class FakeInstrumentRepository(
     }
 
     suspend fun emitError(code: Int, referenceSequence: Int, referenceType: Int) {
-        emitEvent(
-            InstrumentEvent.ErrorReported(
-                code = code,
-                referenceSequence = referenceSequence,
-                referenceType = referenceType
-            )
-        )
+        val event = if (code == StatusCode.INTERNAL.code) {
+            val session = currentSession.value ?: return
+            InstrumentEvent.HardwareFault(session)
+        } else {
+            InstrumentEvent.ErrorReported(code, referenceSequence, referenceType)
+        }
+        emitEvent(event)
     }
 
     fun clearRecordedCommands() {

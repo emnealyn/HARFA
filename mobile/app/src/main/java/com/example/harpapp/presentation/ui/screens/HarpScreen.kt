@@ -62,6 +62,8 @@ import com.example.harpapp.presentation.viewmodel.HarpTarget
 import com.example.harpapp.presentation.viewmodel.HarpTab
 import com.example.harpapp.presentation.viewmodel.HarpUiState
 import com.example.harpapp.presentation.viewmodel.HarpViewModel
+import com.example.harpapp.presentation.viewmodel.TuningCatalogUiState
+import com.example.harpapp.presentation.ui.components.TuningCatalogErrorNotice
 
 @Composable
 fun HarpScreen(
@@ -77,6 +79,7 @@ fun HarpScreen(
     val selectedTab by viewModel.selectedTab.collectAsState()
     val target by viewModel.target.collectAsState()
     val detectedTunings by viewModel.detectedTunings.collectAsState()
+    val tuningCatalog by viewModel.tuningCatalog.collectAsState()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val lowWindow = isLowWindow()
 
@@ -112,6 +115,8 @@ fun HarpScreen(
                     onTabSelect = viewModel::selectTab,
                     target = target,
                     detectedTunings = detectedTunings,
+                    tuningCatalog = tuningCatalog,
+                    onRetryTuningCatalog = viewModel::retryTuningCatalog,
                     onNavigateToBluetooth = onNavigateToBluetooth,
                     onBackToSong = onBackToSong,
                     onNavigateToGuide = onNavigateToGuide,
@@ -143,6 +148,8 @@ fun HarpScreen(
                     onTabSelect = viewModel::selectTab,
                     target = target,
                     detectedTunings = detectedTunings,
+                    tuningCatalog = tuningCatalog,
+                    onRetryTuningCatalog = viewModel::retryTuningCatalog,
                     onNavigateToBluetooth = onNavigateToBluetooth,
                     onBackToSong = onBackToSong,
                     onNavigateToGuide = onNavigateToGuide,
@@ -164,6 +171,8 @@ private fun HarpContent(
     onTabSelect: (HarpTab) -> Unit,
     target: HarpTarget?,
     detectedTunings: List<Tuning>,
+    tuningCatalog: TuningCatalogUiState,
+    onRetryTuningCatalog: () -> Unit,
     onNavigateToBluetooth: () -> Unit,
     onBackToSong: () -> Unit,
     onNavigateToGuide: () -> Unit,
@@ -201,7 +210,10 @@ private fun HarpContent(
                             onNoteClick = onNoteClick,
                             highlight = changes?.levers.orEmpty().associate { it.name to it.to }
                         )
-                        Row(
+                        if (tuningCatalog is TuningCatalogUiState.Error) {
+                            TuningCatalogErrorNotice(tuningCatalog.code, onRetryTuningCatalog)
+                        }
+                        if (tuningCatalog is TuningCatalogUiState.Ready) Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

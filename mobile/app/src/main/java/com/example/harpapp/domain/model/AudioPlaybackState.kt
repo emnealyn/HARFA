@@ -15,8 +15,16 @@ sealed interface AudioPlaybackState {
         val assetPath: String
     ) : AudioPlaybackState
 
-    data class Error(
-        val assetPath: String?,
-        val cause: Throwable
-    ) : AudioPlaybackState
+    data class Error(val reason: AudioPlaybackError) : AudioPlaybackState
+}
+
+enum class AudioPlaybackError {
+    MISSING_FILE,
+    READ_FAILED,
+    INVALID_MIDI,
+    INVALID_DURATION,
+    PREPARE_FAILED,
+    AUDIO_FOCUS_DENIED,
+    PLAYBACK_FAILED,
+    SEEK_FAILED
 }

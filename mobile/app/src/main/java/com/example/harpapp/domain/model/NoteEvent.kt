@@ -1,5 +1,8 @@
 package com.example.harpapp.domain.model
 
+/** Dane wejściowe lekcji w kolejności odebranej z instrumentu. */
+sealed interface LessonInput
+
 /**
  * Zagranie struny (domenowa postać `STRING_EVENT`, docs/domain-model.md §4).
  *
@@ -11,6 +14,6 @@ data class NoteEvent(
     val stringId: StringId,
     val midi: Int,
     val timestampMs: Int
-) : InstrumentEvent {
+) : LessonInput {
     val pitch: Pitch get() = Pitch.fromMidi(midi)
 }

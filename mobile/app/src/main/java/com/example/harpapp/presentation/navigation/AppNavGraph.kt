@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,6 +51,7 @@ import com.example.harpapp.presentation.viewmodel.HarpViewModel
 import com.example.harpapp.presentation.viewmodel.HomeViewModel
 import com.example.harpapp.presentation.viewmodel.LearningStatisticsViewModel
 import com.example.harpapp.presentation.viewmodel.SettingsViewModel
+import com.example.harpapp.presentation.viewmodel.LessonWriteOperation
 import com.example.harpapp.presentation.viewmodel.SongViewModel
 
 @Composable
@@ -63,7 +66,7 @@ fun AppNavGraph(
 
         is AppInitializationState.Error -> {
             InitializationErrorScreen(
-                message = initializationState.message,
+                error = initializationState,
                 onRetry = onRetryInitialization
             )
             return
@@ -136,6 +139,34 @@ fun AppNavGraph(
     LaunchedEffect(lowBatteryMessage) {
         bluetoothViewModel.lowBatteryWarnings.collect {
             snackbarHostState.showSnackbar(lowBatteryMessage)
+        }
+    }
+
+    val lessonFeedbackErrorMessage = stringResource(R.string.lesson_feedback_command_failed)
+    LaunchedEffect(lessonFeedbackErrorMessage, songViewModel) {
+        songViewModel.lessonFeedbackErrors.collect {
+            snackbarHostState.showSnackbar(lessonFeedbackErrorMessage)
+        }
+    }
+
+    val saveProgressError = stringResource(R.string.lesson_save_progress_failed)
+    val saveAttemptError = stringResource(R.string.lesson_save_attempt_failed)
+    val deleteProgressError = stringResource(R.string.lesson_delete_progress_failed)
+    val retry = stringResource(R.string.retry)
+    LaunchedEffect(songViewModel, saveProgressError, saveAttemptError, deleteProgressError, retry) {
+        songViewModel.lessonWriteErrors.collect { failure ->
+            if (!failure.isCurrent()) return@collect
+            val message = when (failure.operation) {
+                LessonWriteOperation.SAVE_PROGRESS -> saveProgressError
+                LessonWriteOperation.SAVE_ATTEMPT -> saveAttemptError
+                LessonWriteOperation.DELETE_PROGRESS -> deleteProgressError
+            }
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = retry,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) failure.retry()
         }
     }
 
@@ -393,8 +424,8 @@ fun AppNavGraph(
 
                 composable(Routes.GUIDE) {
                     val guideViewModel: GuideViewModel = viewModel(factory = appContainer.guideViewModelFactory)
-                    val tunings by guideViewModel.tunings.collectAsState()
-                    GuideScreen(tunings = tunings)
+                    val tuningCatalog by guideViewModel.tuningCatalog.collectAsState()
+                    GuideScreen(tuningCatalog, onRetryTuningCatalog = guideViewModel::retryTuningCatalog)
                 }
 
                 composable(Routes.BLUETOOTH) {

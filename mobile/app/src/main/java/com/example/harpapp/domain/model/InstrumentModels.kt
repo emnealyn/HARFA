@@ -54,6 +54,8 @@ sealed interface InstrumentEvent {
         val referenceSequence: Int,
         val referenceType: Int
     ) : InstrumentEvent
+
+    data class HardwareFault(val session: SessionId) : InstrumentEvent, LessonInput
 }
 
 sealed interface InstrumentCommand {

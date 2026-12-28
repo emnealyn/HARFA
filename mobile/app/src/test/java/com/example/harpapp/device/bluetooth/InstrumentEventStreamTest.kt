@@ -5,14 +5,17 @@ import com.example.harpapp.domain.model.BatteryPowerState
 import com.example.harpapp.domain.model.BatteryStatus
 import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
+import com.example.harpapp.domain.model.LessonInput
 import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.domain.model.NoteName
+import com.example.harpapp.domain.model.SessionId
 import com.example.harpapp.domain.model.StringId
 import com.example.harpapp.protocol.v3.DecodeResult
 import com.example.harpapp.protocol.v3.HarpCodec
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.TestVectors
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -33,7 +36,9 @@ class InstrumentEventStreamTest {
 
     private fun collectNoteEvents(block: () -> Unit): List<NoteEvent> = runBlocking {
         val events = mutableListOf<NoteEvent>()
-        val job = launch(start = CoroutineStart.UNDISPATCHED) { stream.noteEvents.collect { events += it } }
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            stream.lessonInputs.filterIsInstance<NoteEvent>().collect { events += it }
+        }
         block()
         yield() // pozwala kolektorowi odebrać zdarzenia z bufora przed anulowaniem
         job.cancel()
@@ -41,14 +46,34 @@ class InstrumentEventStreamTest {
     }
 
     @Test
-    fun stringEventEmitujeIZwracaNoteEvent() {
+    fun stringEventEmitujeDoOsobnegoStrumieniaNut() {
         val expected = NoteEvent(StringId.of(11)!!, midi = 67, timestampMs = 5000)
 
         val events = collectNoteEvents {
-            assertEquals(expected, stream.accept(message("string_event_g4")))
+            assertTrue(stream.acceptNote(message("string_event_g4") as HarpMessage.StringEvent))
         }
 
         assertEquals(listOf(expected), events)
+    }
+
+    @Test
+    fun awariaPoprzedzaNutyNawetPoWypelnieniuBufora() = runBlocking {
+        val received = mutableListOf<LessonInput>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            stream.lessonInputs.collect { received += it }
+        }
+        val fault = InstrumentEvent.HardwareFault(SessionId(1))
+
+        stream.acceptHardwareFault(fault)
+        repeat(65) { index ->
+            stream.acceptNote(HarpMessage.StringEvent(seq = index, stringId = 0, midi = 48, tMs = index))
+        }
+        yield()
+        collector.cancel()
+
+        assertEquals(fault, received.first())
+        assertEquals(1, received.count { it is InstrumentEvent.HardwareFault })
+        assertEquals((1..64).toList(), received.filterIsInstance<NoteEvent>().map { it.timestampMs })
     }
 
     @Test
@@ -75,6 +100,22 @@ class InstrumentEventStreamTest {
         stream.accept(message("config_state_a_sharp"))
 
         assertTrue(stream.configurationKnown.value)
+    }
+
+    @Test
+    fun configStatePozaZakresemMidiZachowujeStanIAkceptujeKolejnaPoprawnaKonfiguracje() {
+        val valid = message("config_state_a_sharp") as HarpMessage.ConfigState
+        assertNull(stream.accept(valid.copy(baseOctave = 255)))
+        assertFalse(stream.configurationKnown.value)
+
+        stream.accept(valid)
+        val before = stream.instrumentState.value
+        assertNull(stream.accept(valid.copy(baseOctave = 255)))
+        assertEquals(before, stream.instrumentState.value)
+
+        stream.accept(valid.copy(baseOctave = 2))
+        assertEquals(2, stream.instrumentState.value.baseOctave)
+        assertEquals(Accidental.SHARP, stream.instrumentState.value.lever(NoteName.A))
     }
 
     @Test
@@ -115,7 +156,7 @@ class InstrumentEventStreamTest {
     fun inneINiepoprawneWiadomosciSaPomijane() {
         val events = collectNoteEvents {
             assertNull(stream.accept(HarpMessage.LessonEnd(seq = 0)))
-            assertNull(stream.accept(HarpMessage.StringEvent(seq = 0, stringId = 15, midi = 60, tMs = 0)))
+            assertFalse(stream.acceptNote(HarpMessage.StringEvent(seq = 0, stringId = 15, midi = 60, tMs = 0)))
             assertNull(
                 stream.accept(HarpMessage.ConfigState(seq = 0, octaveShift = 5, lever = List(7) { 0 }, baseOctave = 2))
             )

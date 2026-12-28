@@ -1,6 +1,5 @@
 package com.example.harpapp.presentation.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.harpapp.domain.model.BatteryStatus
@@ -58,8 +57,8 @@ class BluetoothViewModel(
                 instrumentRepository.scanForDevices()
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (exception: Exception) {
-                Log.e(TAG, "Could not scan for Bluetooth instruments", exception)
+            } catch (_: Exception) {
+                // The repository publishes the failure through connectionState.
             }
         }
     }
@@ -77,9 +76,5 @@ class BluetoothViewModel(
     override fun onCleared() {
         instrumentRepository.disconnect()
         super.onCleared()
-    }
-
-    private companion object {
-        const val TAG = "BluetoothViewModel"
     }
 }
