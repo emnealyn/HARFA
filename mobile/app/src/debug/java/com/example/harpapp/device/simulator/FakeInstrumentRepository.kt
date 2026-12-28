@@ -1,5 +1,6 @@
 package com.example.harpapp.device.simulator
 
+import com.example.harpapp.device.LessonInputStream
 import com.example.harpapp.device.bluetooth.instrumentCapabilitiesOf
 import com.example.harpapp.device.bluetooth.toBatteryStatus
 import com.example.harpapp.domain.model.BatteryPowerState
@@ -63,11 +64,10 @@ class FakeInstrumentRepository(
 
     private val _events = MutableSharedFlow<InstrumentEvent>(extraBufferCapacity = 16)
     override val events: Flow<InstrumentEvent> = _events
-    val eventSubscriptionCount: StateFlow<Int> = _events.subscriptionCount
 
-    private val _noteEvents = MutableSharedFlow<NoteEvent>(extraBufferCapacity = 16)
-    override val noteEvents: Flow<NoteEvent> = _noteEvents
-    val noteEventSubscriptionCount: StateFlow<Int> = _noteEvents.subscriptionCount
+    private val lesson = LessonInputStream(extraBufferCapacity = 16)
+    override val lessonInputs = lesson.inputs
+    val lessonInputSubscriptionCount: StateFlow<Int> = lesson.subscriptionCount
 
     private val _instrumentState = MutableStateFlow(InstrumentState.DEFAULT)
     override val instrumentState: Flow<InstrumentState> = _instrumentState.asStateFlow()
@@ -221,6 +221,7 @@ class FakeInstrumentRepository(
     }
 
     suspend fun emitEvent(event: InstrumentEvent) {
+        if (event is InstrumentEvent.HardwareFault) lesson.emit(event)
         _events.emit(event)
         when (event) {
             is InstrumentEvent.ConfigurationUpdated -> {
@@ -243,7 +244,7 @@ class FakeInstrumentRepository(
     }
 
     private suspend fun emitNote(event: NoteEvent) {
-        _noteEvents.emit(event)
+        lesson.emit(event)
     }
 
     suspend fun emitConfiguration(state: InstrumentState) {

@@ -48,9 +48,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -277,16 +279,14 @@ class SongViewModelTest {
     }
 
     @Test
-    fun noteAndFailureEventsAreSubscribedOnlyDuringSongSession() = runTest(dispatcher) {
-        assertEquals(0, harp.eventSubscriptionCount.value)
-        assertEquals(0, harp.noteEventSubscriptionCount.value)
+    fun lessonInputsAreSubscribedOnlyDuringSongSession() = runTest(dispatcher) {
+        assertEquals(0, harp.lessonInputSubscriptionCount.value)
 
         harp.reconnect()
         viewModel.startSession(LESSON_SONG_ID)
         advanceUntilIdle()
 
-        assertEquals(1, harp.eventSubscriptionCount.value)
-        assertEquals(1, harp.noteEventSubscriptionCount.value)
+        assertEquals(1, harp.lessonInputSubscriptionCount.value)
         viewModel.toggleLearningMode()
         harp.pluck(2)
         assertEquals(1, viewModel.currentNoteIndex.value)
@@ -294,16 +294,14 @@ class SongViewModelTest {
         viewModel.endSession()
         advanceUntilIdle()
 
-        assertEquals(0, harp.eventSubscriptionCount.value)
-        assertEquals(0, harp.noteEventSubscriptionCount.value)
+        assertEquals(0, harp.lessonInputSubscriptionCount.value)
         harp.pluck(4)
         assertEquals(1, viewModel.currentNoteIndex.value)
 
         viewModel.startSession(LESSON_SONG_ID)
         advanceUntilIdle()
 
-        assertEquals(1, harp.eventSubscriptionCount.value)
-        assertEquals(1, harp.noteEventSubscriptionCount.value)
+        assertEquals(1, harp.lessonInputSubscriptionCount.value)
         viewModel.endSession()
     }
 
@@ -852,6 +850,30 @@ class SongViewModelTest {
             ),
             harp.sentCommands
         )
+    }
+
+    @Test
+    fun queuedNoteAfterHardwareFaultDoesNotAdvanceTheLesson() = runTest(dispatcher) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        harp.reconnect()
+        viewModel.loadSong(LESSON_SONG_ID)
+        runCurrent()
+        viewModel.toggleLearningMode()
+        runCurrent()
+
+        harp.pluck(2)
+        harp.emitError(StatusCode.INTERNAL.code, 255, 255)
+        harp.pluck(4)
+        runCurrent()
+
+        assertEquals(LessonStatus.PAUSED, status)
+        assertEquals(1, viewModel.currentNoteIndex.value)
+        assertEquals(LessonPauseError.INSTRUMENT, viewModel.lessonPauseError.value)
+
+        viewModel.toggleLessonPause()
+        harp.pluck(4)
+        runCurrent()
+        assertEquals(LessonStatus.COMPLETED, status)
     }
 
     @Test

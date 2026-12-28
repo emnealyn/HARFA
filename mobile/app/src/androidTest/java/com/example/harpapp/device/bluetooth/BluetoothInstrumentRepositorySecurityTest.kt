@@ -8,8 +8,10 @@ import com.example.harpapp.domain.model.ConnectionState
 import com.example.harpapp.domain.model.InstrumentCommand
 import com.example.harpapp.domain.model.InstrumentDevice
 import com.example.harpapp.domain.model.InstrumentEvent
+import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.domain.model.SessionId
 import com.example.harpapp.domain.model.StaleSessionException
+import com.example.harpapp.domain.model.StringId
 import com.example.harpapp.protocol.v3.AttErrors
 import com.example.harpapp.protocol.v3.Capabilities
 import com.example.harpapp.protocol.v3.DecodeResult
@@ -371,9 +373,19 @@ class BluetoothInstrumentRepositorySecurityTest {
         val fault = async(start = CoroutineStart.UNDISPATCHED) {
             withTimeout(5_000) { repository.events.first { it is InstrumentEvent.HardwareFault } }
         }
-        transport.notify(session.value, HarpMessage.Error(1, StatusCode.INTERNAL.code, 255, 255))
+        val lessonInputs = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) { repository.lessonInputs.take(3).toList() }
+        }
+        transport.notify(session.value, HarpMessage.StringEvent(1, 0, 48, 10))
+        transport.notify(session.value, HarpMessage.Error(2, StatusCode.INTERNAL.code, 255, 255))
+        transport.notify(session.value, HarpMessage.StringEvent(3, 0, 48, 20))
 
         assertEquals(InstrumentEvent.HardwareFault(session), fault.await())
+        val string = checkNotNull(StringId.of(0))
+        assertEquals(
+            listOf(NoteEvent(string, 48, 10), InstrumentEvent.HardwareFault(session), NoteEvent(string, 48, 20)),
+            lessonInputs.await()
+        )
         assertEquals(session, repository.currentSession.value)
         assertEquals(
             "event=ble_instrument_error stage=notification message_type=error protocol_status=internal",

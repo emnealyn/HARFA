@@ -13,7 +13,6 @@ import com.example.harpapp.domain.model.InstrumentCommand
 import com.example.harpapp.domain.model.InstrumentDevice
 import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
-import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.domain.model.SessionId
 import com.example.harpapp.domain.model.StaleSessionException
 import com.example.harpapp.domain.repository.InstrumentRepository
@@ -98,7 +97,7 @@ class BluetoothInstrumentRepository internal constructor(
     private val _events = MutableSharedFlow<InstrumentEvent>(extraBufferCapacity = 16)
     override val events: Flow<InstrumentEvent> = _events
 
-    override val noteEvents: Flow<NoteEvent> = eventStream.noteEvents
+    override val lessonInputs = eventStream.lessonInputs
     override val instrumentState: Flow<InstrumentState> = eventStream.instrumentState
     override val configurationKnown: Flow<Boolean> = eventStream.configurationKnown
 
@@ -416,7 +415,9 @@ class BluetoothInstrumentRepository internal constructor(
                                 protocolStatus = status
                             )
                             if (status == StatusCode.INTERNAL) {
-                                _currentSession.value?.let { InstrumentEvent.HardwareFault(it) }
+                                _currentSession.value?.let {
+                                    InstrumentEvent.HardwareFault(it).also(eventStream::acceptHardwareFault)
+                                }
                             } else {
                                 InstrumentEvent.ErrorReported(message.code, message.refSeq, message.refType)
                             }

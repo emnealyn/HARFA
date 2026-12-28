@@ -237,11 +237,11 @@ class SongViewModel(
                 instrumentRepository.configurationKnown.collect { _configurationKnown.value = it }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
-                instrumentRepository.noteEvents.collect(::handleNoteEvent)
-            }
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                instrumentRepository.events.collect { event ->
-                    if (event is InstrumentEvent.HardwareFault) handleHardwareFault(event)
+                instrumentRepository.lessonInputs.collect { input ->
+                    when (input) {
+                        is NoteEvent -> handleNoteEvent(input)
+                        is InstrumentEvent.HardwareFault -> handleHardwareFault(input)
+                    }
                 }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {

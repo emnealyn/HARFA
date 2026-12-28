@@ -1,16 +1,13 @@
 package com.example.harpapp.device.bluetooth
 
+import com.example.harpapp.device.LessonInputStream
 import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.InstrumentState
-import com.example.harpapp.domain.model.NoteEvent
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.domain.model.BatteryStatus
 import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -20,11 +17,11 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 internal class InstrumentEventStream {
 
-    private val _noteEvents = MutableSharedFlow<NoteEvent>(
+    private val lesson = LessonInputStream(
         extraBufferCapacity = EVENT_BUFFER_SIZE,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
-    val noteEvents: SharedFlow<NoteEvent> = _noteEvents.asSharedFlow()
+    val lessonInputs = lesson.inputs
 
     private val _instrumentState = MutableStateFlow(InstrumentState.DEFAULT)
     val instrumentState: StateFlow<InstrumentState> = _instrumentState.asStateFlow()
@@ -36,7 +33,11 @@ internal class InstrumentEventStream {
     val batteryStatus: StateFlow<BatteryStatus?> = _batteryStatus.asStateFlow()
 
     fun acceptNote(message: HarpMessage.StringEvent): Boolean =
-        message.toNoteEvent()?.let(_noteEvents::tryEmit) ?: false
+        message.toNoteEvent()?.let(lesson::tryEmit) ?: false
+
+    fun acceptHardwareFault(event: InstrumentEvent.HardwareFault) {
+        lesson.tryEmit(event)
+    }
 
     /**
      * Przyjmuje wiadomość stanu harfy. Zwraca zdarzenie domenowe albo `null`,
