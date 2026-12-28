@@ -35,13 +35,14 @@ internal class InstrumentEventStream {
     private val _batteryStatus = MutableStateFlow<BatteryStatus?>(null)
     val batteryStatus: StateFlow<BatteryStatus?> = _batteryStatus.asStateFlow()
 
+    fun acceptNote(message: HarpMessage.StringEvent): Boolean =
+        message.toNoteEvent()?.let(_noteEvents::tryEmit) ?: false
+
     /**
-     * Przyjmuje wiadomość od harfy. Zwraca zdarzenie domenowe ([NoteEvent],
-     * [InstrumentEvent.ConfigurationUpdated] albo [InstrumentEvent.BatteryUpdated]) albo `null`,
+     * Przyjmuje wiadomość stanu harfy. Zwraca zdarzenie domenowe albo `null`,
      * gdy wiadomość nie ma odpowiednika w modelu domenowym lub ma niepoprawne wartości.
      */
     fun accept(message: HarpMessage): InstrumentEvent? = when (message) {
-        is HarpMessage.StringEvent -> message.toNoteEvent()?.also { _noteEvents.tryEmit(it) }
         is HarpMessage.ConfigState -> message.toInstrumentState()?.let { state ->
             _instrumentState.value = state
             _configurationKnown.value = true

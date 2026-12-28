@@ -277,14 +277,16 @@ class SongViewModelTest {
     }
 
     @Test
-    fun instrumentEventsAreSubscribedOnlyDuringSongSession() = runTest(dispatcher) {
+    fun noteAndFailureEventsAreSubscribedOnlyDuringSongSession() = runTest(dispatcher) {
         assertEquals(0, harp.eventSubscriptionCount.value)
+        assertEquals(0, harp.noteEventSubscriptionCount.value)
 
         harp.reconnect()
         viewModel.startSession(LESSON_SONG_ID)
         advanceUntilIdle()
 
         assertEquals(1, harp.eventSubscriptionCount.value)
+        assertEquals(1, harp.noteEventSubscriptionCount.value)
         viewModel.toggleLearningMode()
         harp.pluck(2)
         assertEquals(1, viewModel.currentNoteIndex.value)
@@ -293,6 +295,7 @@ class SongViewModelTest {
         advanceUntilIdle()
 
         assertEquals(0, harp.eventSubscriptionCount.value)
+        assertEquals(0, harp.noteEventSubscriptionCount.value)
         harp.pluck(4)
         assertEquals(1, viewModel.currentNoteIndex.value)
 
@@ -300,6 +303,7 @@ class SongViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, harp.eventSubscriptionCount.value)
+        assertEquals(1, harp.noteEventSubscriptionCount.value)
         viewModel.endSession()
     }
 

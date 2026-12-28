@@ -18,7 +18,7 @@ interface InstrumentRepository {
     val connectedDeviceId: Flow<Long?>
     val discoveredDevices: Flow<List<InstrumentDevice>>
 
-    /** Wszystkie zdarzenia harfy, w tym [NoteEvent] i [InstrumentEvent.ConfigurationUpdated]. */
+    /** Zdarzenia stanu i błędów harfy. Zagrania strun są tylko w [noteEvents]. */
     val events: Flow<InstrumentEvent>
 
     /** Zagrania strun zgłoszone przez harfę (`STRING_EVENT`, docs/domain-model.md §4). */

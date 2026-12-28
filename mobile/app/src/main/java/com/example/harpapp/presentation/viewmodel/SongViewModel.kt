@@ -237,19 +237,11 @@ class SongViewModel(
                 instrumentRepository.configurationKnown.collect { _configurationKnown.value = it }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
+                instrumentRepository.noteEvents.collect(::handleNoteEvent)
+            }
+            launch(start = CoroutineStart.UNDISPATCHED) {
                 instrumentRepository.events.collect { event ->
-                    when (event) {
-                        is InstrumentEvent.HardwareFault -> handleHardwareFault(event)
-                        is NoteEvent -> {
-                            val current = _progress.value ?: return@collect
-                            val update = current.onNoteEvent(event)
-                            if (update.outcome == StepOutcome.IGNORED) return@collect
-                            updateProgress(update.progress)
-                            recordAttemptProgress(update.progress)
-                            lessonController.onUpdate(update)
-                        }
-                        else -> Unit
-                    }
+                    if (event is InstrumentEvent.HardwareFault) handleHardwareFault(event)
                 }
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
@@ -309,6 +301,15 @@ class SongViewModel(
         if (_lessonPauseError.value == LessonPauseError.INSTRUMENT) return
 
         pauseForLessonError(current, LessonPauseError.COMMAND)
+    }
+
+    private fun handleNoteEvent(event: NoteEvent) {
+        val current = _progress.value ?: return
+        val update = current.onNoteEvent(event)
+        if (update.outcome == StepOutcome.IGNORED) return
+        updateProgress(update.progress)
+        recordAttemptProgress(update.progress)
+        lessonController.onUpdate(update)
     }
 
     private fun handleHardwareFault(event: InstrumentEvent.HardwareFault) {

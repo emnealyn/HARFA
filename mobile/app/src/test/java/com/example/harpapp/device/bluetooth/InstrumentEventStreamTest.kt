@@ -41,11 +41,11 @@ class InstrumentEventStreamTest {
     }
 
     @Test
-    fun stringEventEmitujeIZwracaNoteEvent() {
+    fun stringEventEmitujeDoOsobnegoStrumieniaNut() {
         val expected = NoteEvent(StringId.of(11)!!, midi = 67, timestampMs = 5000)
 
         val events = collectNoteEvents {
-            assertEquals(expected, stream.accept(message("string_event_g4")))
+            assertTrue(stream.acceptNote(message("string_event_g4") as HarpMessage.StringEvent))
         }
 
         assertEquals(listOf(expected), events)
@@ -131,7 +131,7 @@ class InstrumentEventStreamTest {
     fun inneINiepoprawneWiadomosciSaPomijane() {
         val events = collectNoteEvents {
             assertNull(stream.accept(HarpMessage.LessonEnd(seq = 0)))
-            assertNull(stream.accept(HarpMessage.StringEvent(seq = 0, stringId = 15, midi = 60, tMs = 0)))
+            assertFalse(stream.acceptNote(HarpMessage.StringEvent(seq = 0, stringId = 15, midi = 60, tMs = 0)))
             assertNull(
                 stream.accept(HarpMessage.ConfigState(seq = 0, octaveShift = 5, lever = List(7) { 0 }, baseOctave = 2))
             )

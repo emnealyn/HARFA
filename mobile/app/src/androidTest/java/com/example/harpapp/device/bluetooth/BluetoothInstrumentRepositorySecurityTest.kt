@@ -23,6 +23,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -314,6 +316,30 @@ class BluetoothInstrumentRepositorySecurityTest {
         assertTrue("event=ble_invalid_message stage=notification reason=battery_percent message_type=battery_state protocol_status=invalid_argument" in logs)
         assertTrue("event=ble_invalid_message stage=notification reason=midi_range message_type=string_event protocol_status=invalid_argument" in logs)
         assertFalse(logs.any { "54321" in it })
+    }
+
+    @Test
+    fun blockedFailureCollectorDoesNotBlockStringEvents() = runBlocking {
+        repository.connect(device)
+        val generation = checkNotNull(repository.currentSession.value).value
+        val releaseFailureCollector = CompletableDeferred<Unit>()
+        val failureCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.events.collect { releaseFailureCollector.await() }
+        }
+
+        try {
+            val notes = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(5_000) { repository.noteEvents.take(20).toList() }
+            }
+            repeat(20) { index ->
+                transport.notify(generation, HarpMessage.StringEvent(index + 1, 0, 48, index))
+            }
+
+            assertEquals((0 until 20).toList(), notes.await().map { it.timestampMs })
+        } finally {
+            releaseFailureCollector.complete(Unit)
+            failureCollector.cancel()
+        }
     }
 
     @Test

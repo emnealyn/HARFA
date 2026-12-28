@@ -385,7 +385,17 @@ class BluetoothInstrumentRepository internal constructor(
                         requestStateRecoveryIfNeeded()
                     }
                     when (val message = event.message) {
-                        is HarpMessage.StringEvent, is HarpMessage.ConfigState, is HarpMessage.BatteryState ->
+                        is HarpMessage.StringEvent -> {
+                            if (!eventStream.acceptNote(message)) {
+                                diagnostics.record(
+                                    Event.INVALID_MESSAGE,
+                                    Stage.NOTIFICATION,
+                                    messageType = message.type
+                                )
+                            }
+                            null
+                        }
+                        is HarpMessage.ConfigState, is HarpMessage.BatteryState ->
                             eventStream.accept(message).also {
                                 if (it == null) {
                                     diagnostics.record(
