@@ -69,6 +69,7 @@ import com.example.harpapp.presentation.ui.components.song.TuningMismatchDialog
 import com.example.harpapp.presentation.ui.components.song.TuningWarningBanner
 import com.example.harpapp.presentation.ui.isLowWindow
 import com.example.harpapp.presentation.ui.theme.HARPAppTheme
+import com.example.harpapp.presentation.viewmodel.LessonPauseError
 import com.example.harpapp.presentation.viewmodel.SongUiState
 import com.example.harpapp.presentation.viewmodel.SongViewModel
 import com.example.harpapp.presentation.viewmodel.StepTuningHint
@@ -106,7 +107,7 @@ fun SongScreen(
     val isLessonPaused by viewModel.isLessonPaused
     val canToggleLessonPause by viewModel.canToggleLessonPause
     val isPausedByConnection by viewModel.isPausedByConnection
-    val isPausedByCommand by viewModel.isPausedByCommand
+    val lessonPauseError by viewModel.lessonPauseError
     val tuningWarning by viewModel.tuningWarning
     val tuningStartWarning by viewModel.tuningStartWarning
     val stepHint by viewModel.currentStepHint
@@ -148,7 +149,7 @@ fun SongScreen(
                 onLessonPauseClick = { viewModel.toggleLessonPause() },
                 onEndLearningConfirm = { viewModel.endLearning() },
                 isPausedByConnection = isPausedByConnection,
-                isPausedByCommand = isPausedByCommand,
+                lessonPauseError = lessonPauseError,
                 songTuning = songTuning,
                 tuningCatalogError = tuningCatalogError,
                 onRetryTuningCatalog = viewModel::retryTuningCatalog,
@@ -173,14 +174,18 @@ fun SongScreen(
 @Composable
 private fun LessonStatusBanner(
     isPausedByConnection: Boolean,
-    isPausedByCommand: Boolean,
-    canRetryCommand: Boolean,
+    lessonPauseError: LessonPauseError?,
+    canRetryLesson: Boolean,
     modifier: Modifier = Modifier
 ) {
     val message = when {
         isPausedByConnection -> R.string.lesson_paused_no_connection
-        isPausedByCommand && !canRetryCommand -> R.string.lesson_paused_command_failed_disconnected
-        isPausedByCommand -> R.string.lesson_paused_command_failed
+        lessonPauseError == LessonPauseError.INSTRUMENT && !canRetryLesson ->
+            R.string.lesson_paused_hardware_fault_disconnected
+        lessonPauseError == LessonPauseError.INSTRUMENT -> R.string.lesson_paused_hardware_fault
+        lessonPauseError == LessonPauseError.COMMAND && !canRetryLesson ->
+            R.string.lesson_paused_command_failed_disconnected
+        lessonPauseError == LessonPauseError.COMMAND -> R.string.lesson_paused_command_failed
         else -> return
     }
     Surface(
@@ -248,8 +253,8 @@ private fun TuningBanners(
 @Composable
 private fun SongWarnings(
     isPausedByConnection: Boolean,
-    isPausedByCommand: Boolean,
-    canRetryCommand: Boolean,
+    lessonPauseError: LessonPauseError?,
+    canRetryLesson: Boolean,
     tuningCatalogError: CatalogErrorCode?,
     onRetryTuningCatalog: () -> Unit,
     tuningWarning: TuningAnalysis?,
@@ -262,7 +267,7 @@ private fun SongWarnings(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        LessonStatusBanner(isPausedByConnection, isPausedByCommand, canRetryCommand)
+        LessonStatusBanner(isPausedByConnection, lessonPauseError, canRetryLesson)
         tuningCatalogError?.let { TuningCatalogErrorNotice(it, onRetryTuningCatalog) }
         TuningBanners(
             tuningWarning = tuningWarning,
@@ -527,7 +532,7 @@ fun SongContent(
     onNavigateToProgress: () -> Unit = {},
     onEndLearningConfirm: () -> Unit = {},
     isPausedByConnection: Boolean = false,
-    isPausedByCommand: Boolean = false,
+    lessonPauseError: LessonPauseError? = null,
     songTuning: Tuning? = null,
     tuningCatalogError: CatalogErrorCode? = null,
     onRetryTuningCatalog: () -> Unit = {},
@@ -545,7 +550,7 @@ fun SongContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val lowWindow = isLowWindow()
     val showPauseOverlay = isLearningMode && !learningComplete && isLessonPaused
-    val waitingForConnectionToRetry = isPausedByCommand && !canToggleLessonPause
+    val waitingForConnectionToRetry = lessonPauseError != null && !canToggleLessonPause
     var showConnectionLostDialog by rememberSaveable { mutableStateOf(false) }
     val onPauseOverlayClick: () -> Unit = when {
         isPausedByConnection -> {
@@ -579,13 +584,13 @@ fun SongContent(
 
     if (isLandscape) {
         val infoScrollState = rememberScrollState()
-        val hasWarnings = isPausedByConnection || isPausedByCommand || tuningCatalogError != null ||
+        val hasWarnings = isPausedByConnection || lessonPauseError != null || tuningCatalogError != null ||
             tuningWarning != null || stepHint != null
         val warnings: @Composable (Modifier) -> Unit = { warningsModifier ->
             SongWarnings(
                 isPausedByConnection = isPausedByConnection,
-                isPausedByCommand = isPausedByCommand,
-                canRetryCommand = canToggleLessonPause,
+                lessonPauseError = lessonPauseError,
+                canRetryLesson = canToggleLessonPause,
                 tuningCatalogError = tuningCatalogError,
                 onRetryTuningCatalog = onRetryTuningCatalog,
                 tuningWarning = tuningWarning,
@@ -596,7 +601,7 @@ fun SongContent(
             )
         }
 
-        LaunchedEffect(lowWindow, isPausedByConnection, tuningCatalogError, tuningWarning, stepHint) {
+        LaunchedEffect(lowWindow, isPausedByConnection, lessonPauseError, tuningCatalogError, tuningWarning, stepHint) {
             if (lowWindow && hasWarnings) infoScrollState.animateScrollTo(0)
         }
 
@@ -759,7 +764,7 @@ fun SongContent(
 
                 LessonStatusBanner(
                     isPausedByConnection,
-                    isPausedByCommand,
+                    lessonPauseError,
                     canToggleLessonPause,
                     Modifier.padding(bottom = 16.dp)
                 )

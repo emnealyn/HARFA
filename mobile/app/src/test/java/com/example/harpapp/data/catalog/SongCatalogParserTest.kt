@@ -42,6 +42,40 @@ class SongCatalogParserTest {
     }
 
     @Test
+    fun `metadane o zlym typie wskazuja wadliwy wpis`() {
+        val metadata = mapOf(
+            "artist" to "true",
+            "duration" to "42",
+            "midiFilePath" to "{}",
+            "coverImage" to "[]",
+            "tuningId" to "7"
+        )
+        val firstSong = """{"id":"a","title":"A","lyricsWithNotes":[]}"""
+
+        for ((key, value) in metadata) {
+            val json = """[$firstSong,{"id":"b","title":"B","lyricsWithNotes":[],"$key":$value}]"""
+            val failure = assertThrows(CatalogLoadException::class.java) { parse(json) }
+
+            assertEquals(key, CatalogErrorCode.INVALID_DATA, failure.code)
+            assertEquals(key, 1, failure.entryIndex)
+        }
+    }
+
+    @Test
+    fun `opcjonalne metadane moga miec wartosc null`() {
+        val song = parse(
+            """[{"id":"a","title":"A","artist":null,"duration":null,"midiFilePath":null,
+                "coverImage":null,"tuningId":null,"lyricsWithNotes":[]}]"""
+        ).single()
+
+        assertEquals("", song.artist)
+        assertEquals("", song.duration)
+        assertNull(song.midiFilePath)
+        assertNull(song.coverImage)
+        assertNull(song.tuningId)
+    }
+
+    @Test
     fun `blad strumienia jest bledem odczytu a nie bledem formatu`() {
         val failure = assertThrows(CatalogLoadException::class.java) {
             readCatalogAsset(CatalogKind.SONGS) {

@@ -90,6 +90,11 @@
     <string name="view_progress">Zobacz postępy</string>
     <string name="lesson_paused_command_failed">Harfa nie potwierdziła polecenia. Lekcja jest wstrzymana. Wybierz Wznów, aby spróbować ponownie od bieżącego kroku.</string>
     <string name="lesson_paused_command_failed_disconnected">Połącz ponownie harfę, a potem wybierz Wznów, aby kontynuować od bieżącego kroku.</string>
+    <string name="lesson_paused_hardware_fault">Harfa zgłosiła awarię. Lekcja jest wstrzymana. Wybierz Wznów, aby spróbować od bieżącego kroku.</string>
+    <string name="lesson_paused_hardware_fault_disconnected">Harfa zgłosiła awarię. Połącz ją ponownie, a potem wybierz Wznów.</string>
+    <string name="lesson_save_progress_failed">Nie udało się zapisać postępu lekcji.</string>
+    <string name="lesson_save_attempt_failed">Nie udało się zapisać próby lekcji w statystykach.</string>
+    <string name="lesson_delete_progress_failed">Nie udało się wyczyścić postępu zakończonej lekcji.</string>
     <string name="lesson_feedback_command_failed">Harfa nie potwierdziła ostatniego polecenia lekcji.</string>
     <string name="lesson_paused_overlay">Lekcja wstrzymana. Dotknij, aby wznowić.</string>
     <string name="lesson_paused_overlay_no_connection">Brak połączenia z harfą. Dotknij, aby zobaczyć szczegóły.</string>

@@ -89,6 +89,11 @@
     <string name="view_progress">View progress</string>
     <string name="lesson_paused_command_failed">The harp did not confirm the command. The lesson is paused. Tap Resume to try again from the current step.</string>
     <string name="lesson_paused_command_failed_disconnected">Reconnect the harp, then tap Resume to continue from the current step.</string>
+    <string name="lesson_paused_hardware_fault">The harp reported a fault. The lesson is paused. Tap Resume to try again from the current step.</string>
+    <string name="lesson_paused_hardware_fault_disconnected">The harp reported a fault. Reconnect it, then tap Resume.</string>
+    <string name="lesson_save_progress_failed">Could not save your lesson progress.</string>
+    <string name="lesson_save_attempt_failed">Could not save the lesson attempt to your statistics.</string>
+    <string name="lesson_delete_progress_failed">Could not clear the previous lesson’s progress.</string>
     <string name="lesson_feedback_command_failed">The harp did not confirm the final lesson command.</string>
     <string name="lesson_paused_overlay">Lesson paused. Tap to resume.</string>
     <string name="lesson_paused_overlay_no_connection">No connection to the harp. Tap for details.</string>

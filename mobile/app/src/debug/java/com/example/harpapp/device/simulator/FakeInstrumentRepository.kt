@@ -23,6 +23,7 @@ import com.example.harpapp.protocol.v3.Capabilities
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.LessonResultCode
 import com.example.harpapp.protocol.v3.StateRequestFlags
+import com.example.harpapp.protocol.v3.StatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -62,10 +63,10 @@ class FakeInstrumentRepository(
 
     private val _events = MutableSharedFlow<InstrumentEvent>(extraBufferCapacity = 16)
     override val events: Flow<InstrumentEvent> = _events
+    val eventSubscriptionCount: StateFlow<Int> = _events.subscriptionCount
 
     private val _noteEvents = MutableSharedFlow<NoteEvent>(extraBufferCapacity = 16)
     override val noteEvents: Flow<NoteEvent> = _noteEvents
-    val noteEventSubscriptionCount: StateFlow<Int> = _noteEvents.subscriptionCount
 
     private val _instrumentState = MutableStateFlow(InstrumentState.DEFAULT)
     override val instrumentState: Flow<InstrumentState> = _instrumentState.asStateFlow()
@@ -258,13 +259,13 @@ class FakeInstrumentRepository(
     }
 
     suspend fun emitError(code: Int, referenceSequence: Int, referenceType: Int) {
-        emitEvent(
-            InstrumentEvent.ErrorReported(
-                code = code,
-                referenceSequence = referenceSequence,
-                referenceType = referenceType
-            )
-        )
+        val event = if (code == StatusCode.INTERNAL.code) {
+            val session = currentSession.value ?: return
+            InstrumentEvent.HardwareFault(session)
+        } else {
+            InstrumentEvent.ErrorReported(code, referenceSequence, referenceType)
+        }
+        emitEvent(event)
     }
 
     fun clearRecordedCommands() {

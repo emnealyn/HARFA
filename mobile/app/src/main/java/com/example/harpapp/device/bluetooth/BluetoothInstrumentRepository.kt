@@ -395,13 +395,18 @@ class BluetoothInstrumentRepository internal constructor(
                                 }
                             }
                         is HarpMessage.Error -> {
+                            val status = StatusCode.fromCode(message.code)
                             diagnostics.record(
                                 Event.INSTRUMENT_ERROR,
                                 Stage.NOTIFICATION,
                                 messageType = message.type,
-                                protocolStatus = StatusCode.fromCode(message.code)
+                                protocolStatus = status
                             )
-                            InstrumentEvent.ErrorReported(message.code, message.refSeq, message.refType)
+                            if (status == StatusCode.INTERNAL) {
+                                _currentSession.value?.let { InstrumentEvent.HardwareFault(it) }
+                            } else {
+                                InstrumentEvent.ErrorReported(message.code, message.refSeq, message.refType)
+                            }
                         }
                         else -> null
                     }

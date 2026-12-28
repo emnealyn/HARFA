@@ -7,6 +7,7 @@ import com.example.harpapp.domain.model.ConnectionErrorCode
 import com.example.harpapp.domain.model.ConnectionState
 import com.example.harpapp.domain.model.InstrumentCommand
 import com.example.harpapp.domain.model.InstrumentDevice
+import com.example.harpapp.domain.model.InstrumentEvent
 import com.example.harpapp.domain.model.SessionId
 import com.example.harpapp.domain.model.StaleSessionException
 import com.example.harpapp.protocol.v3.AttErrors
@@ -15,6 +16,7 @@ import com.example.harpapp.protocol.v3.DecodeResult
 import com.example.harpapp.protocol.v3.HarpCodec
 import com.example.harpapp.protocol.v3.HarpMessage
 import com.example.harpapp.protocol.v3.StateRequestFlags
+import com.example.harpapp.protocol.v3.StatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -282,6 +284,23 @@ class BluetoothInstrumentRepositorySecurityTest {
         assertTrue("event=ble_invalid_message stage=notification reason=battery_percent message_type=battery_state protocol_status=invalid_argument" in logs)
         assertTrue("event=ble_invalid_message stage=notification reason=midi_range message_type=string_event protocol_status=invalid_argument" in logs)
         assertFalse(logs.any { "54321" in it })
+    }
+
+    @Test
+    fun internalErrorPublishesSessionFaultAndLogsOnlyProtocolStatus() = runBlocking {
+        repository.connect(device)
+        val session = checkNotNull(repository.currentSession.value)
+        val fault = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) { repository.events.first { it is InstrumentEvent.HardwareFault } }
+        }
+        transport.notify(session.value, HarpMessage.Error(1, StatusCode.INTERNAL.code, 255, 255))
+
+        assertEquals(InstrumentEvent.HardwareFault(session), fault.await())
+        assertEquals(session, repository.currentSession.value)
+        assertEquals(
+            "event=ble_instrument_error stage=notification message_type=error protocol_status=internal",
+            logs.single { it.startsWith("event=ble_instrument_error ") }
+        )
     }
 
     @Test

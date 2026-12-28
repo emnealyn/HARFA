@@ -47,22 +47,27 @@ internal object SongCatalogParser {
             SongCatalogDto(
                 id = id,
                 title = title,
-                artist = song.text("artist").orEmpty(),
+                artist = song.optionalText("artist", index).orEmpty(),
                 difficulty = difficulty.name,
-                duration = song.text("duration").orEmpty(),
-                midiFilePath = song.text("midiFilePath"),
-                coverImage = song.text("coverImage"),
+                duration = song.optionalText("duration", index).orEmpty(),
+                midiFilePath = song.optionalText("midiFilePath", index),
+                coverImage = song.optionalText("coverImage", index),
                 lyricsWithNotes = lyrics.map { rawNote ->
                     val note = rawNote.takeIf { it.isJsonObject }?.asJsonObject ?: invalidEntry(index)
                     LyricNoteDto(note.text("syllable").orEmpty(), note.text("note").orEmpty())
                 },
-                tuningId = song.text("tuningId")?.takeIf { it.isNotBlank() }
+                tuningId = song.optionalText("tuningId", index)?.takeIf { it.isNotBlank() }
             )
         }
     }
 
     private fun invalidEntry(index: Int): Nothing =
         throw CatalogLoadException(CatalogKind.SONGS, CatalogErrorCode.INVALID_DATA, index)
+
+    private fun JsonObject.optionalText(name: String, index: Int): String? {
+        val value = get(name)?.takeUnless { it.isJsonNull } ?: return null
+        return value.catalogString() ?: invalidEntry(index)
+    }
 
     private fun JsonObject.text(name: String): String? = get(name).catalogString()
 }
